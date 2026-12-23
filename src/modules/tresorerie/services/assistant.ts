@@ -29,6 +29,13 @@ export type Intention =
   | { type: "dernieres-operations" }
   | { type: "creer-facture"; projetId: string | null; projet: string | null; montantHT: number | null }
   | { type: "saisir-depense"; montant: number | null; tiers: string; categorie: string | null }
+  | { type: "saisir-recette"; montant: number | null; tiers: string; categorie: string | null }
+  | { type: "encaisser-facture"; factureId: string | null; numero: string | null; client: string | null }
+  | { type: "ajouter-agio"; montantHT: number | null; libelle: string; mois: string }
+  | { type: "generer-rapport"; mois: string; moisFin: string }
+  | { type: "relancer"; client: string | null }
+  | { type: "naviguer"; page: string; href: string }
+  | { type: "accueil"; politesse: "bonjour" | "merci" | "capacites" }
   | { type: "aide"; reponse: AideTrouvee | null };
 
 export type ContexteAssistant = {
@@ -37,6 +44,8 @@ export type ContexteAssistant = {
   clients: string[];
   projets: { id: string; nom: string; client: string }[];
   postesBudget: string[];
+  /** Factures à encaisser : « encaisse la F-012 », « Delta a payé ». */
+  facturesEnAttente?: { id: string; numero: string; client: string }[];
 };
 
 export const normaliser = (s: string) =>
@@ -96,6 +105,46 @@ export function lireMois(question: string, aujourdhui: string): string | null {
   return null;
 }
 
+/** Tous les mois cités, dans l'ordre (« d'octobre à décembre »). */
+export function lirePeriode(question: string, aujourdhui: string): { mois: string; moisFin: string } | null {
+  const q = normaliser(question);
+  const trouves: { i: number; n: number }[] = [];
+  for (const [re, n] of MOIS) {
+    const m = q.match(new RegExp(re.source, "g"));
+    if (m) trouves.push({ i: q.search(re), n });
+  }
+  if (!trouves.length) {
+    const un = lireMois(question, aujourdhui);
+    return un ? { mois: un, moisFin: un } : null;
+  }
+  trouves.sort((a, b) => a.i - b.i);
+  const [a, m] = aujourdhui.split("-").map(Number);
+  const an = q.match(/\b(20\d{2})\b/);
+  const annee = (n: number) => (an ? Number(an[1]) : n > m ? a - 1 : a);
+  const cle = (n: number) => `${annee(n)}-${String(n).padStart(2, "0")}`;
+  const debut = cle(trouves[0].n);
+  const fin = cle(trouves.at(-1)!.n);
+  return fin >= debut ? { mois: debut, moisFin: fin } : { mois: fin, moisFin: debut };
+}
+
+/** Pages de l'application, pour « ouvre le budget », « va aux déclarations ». */
+export const PAGES: { mots: RegExp; libelle: string; href: string }[] = [
+  { mots: /\bbudgets?\b/, libelle: "Budget", href: "/tresorerie/budget" },
+  { mots: /\bdeclarations?\b/, libelle: "Déclarations", href: "/tresorerie/declaration" },
+  { mots: /\bfactures?\b|\binvoices?\b/, libelle: "Factures", href: "/tresorerie/factures" },
+  { mots: /\brecus?\b|\breceipts?\b/, libelle: "Reçus", href: "/tresorerie/recus" },
+  { mots: /\boperations?\b|\bflux\b|\btransactions?\b/, libelle: "Opérations", href: "/tresorerie/flux" },
+  { mots: /\bcaisse\b|\bbanque\b/, libelle: "Caisse et banque", href: "/tresorerie/caisse" },
+  { mots: /\bregistres?\b/, libelle: "Registres", href: "/tresorerie/registres" },
+  { mots: /\binventaire\b/, libelle: "Inventaire", href: "/tresorerie/inventaire" },
+  { mots: /\bstatistiques?\b|\bstats\b/, libelle: "Statistiques", href: "/tresorerie/statistiques" },
+  { mots: /\bveille\b/, libelle: "Veille juridique", href: "/tresorerie/veille" },
+  { mots: /\bdocuments?\b/, libelle: "Documents", href: "/documents" },
+  { mots: /\bparametr\w*\b|\bsettings\b/, libelle: "Paramétrage", href: "/admin/parametrage" },
+  { mots: /\bcorbeille\b/, libelle: "Corbeille", href: "/corbeille" },
+  { mots: /\bechances?\b|\becheances?\b/, libelle: "Échéances", href: "/tresorerie/fiscalite" },
+];
+
 /** Montant cité : « 1500 », « 1 500,250 dinars », « 2000 DT ». */
 export function lireMontantCite(question: string): number | null {
   const m = question.match(/(\d{1,3}(?:[\s.]\d{3})+|\d+)(?:[,.](\d{1,3}))?\s*(?:dt|tnd|dinars?|d\b)?/i);
@@ -132,7 +181,56 @@ export function reconnaitreNom(question: string, noms: string[]): string | null 
     const score = trouves / parts.length + (trouves ? trouves * 0.01 : 0);
     if (trouves && (!meilleur || score > meilleur.score)) meilleur = { nom, score };
   }
-  return meilleur && meilleur.score >= 0.5 ? meilleur.nom : null;
+  if (meilleur && meilleur.score >= 0.5) return meilleur.nom;
+  // Un seul mot, mais distinctif et propre à un seul nom : « relance Medina ».
+  const GENERIQUES = new Set(["groupe", "societe", "services", "service", "conseil", "distribution", "association", "entreprise", "tunisie", "international", "clinique", "institut", "startup", "labs", "etude", "marche"]);
+  const candidats = noms.filter((nom) =>
+    normaliser(nom)
+      .split(" ")
+      .some((p) => p.length >= 5 && !GENERIQUES.has(p) && mots.some((w) => w === p || distance(w, p) <= 1))
+  );
+  return candidats.length === 1 ? candidats[0] : null;
+}
+
+/** Catégorie du budget devinée par des mots courants (« taxi » → Transport). */
+const SYNONYMES: [RegExp, RegExp][] = [
+  [/taxi|bus|louage|essence|carburant|train|metro|deplacement|transport/, /transport|deplacement/],
+  [/imprim|impression|flyer|affiche|carnet|sticker|banderole|kakemono/, /impression|communication/],
+  [/loyer|location du local/, /loyer/],
+  [/papeterie|stylo|ramette|fourniture|cartouche/, /fourniture/],
+  [/banque|bancaire|agio|commission/, /bancaire|banque/],
+  [/internet|telephone|recharge|forfait|ooredoo|orange|telecom/, /internet|telephone/],
+  [/repas|traiteur|cafe|pause|dejeuner|diner|sandwich|boisson/, /restauration|evenement|reception/],
+  [/salle|hotel|evenement|soiree|gala|seminaire/, /evenement/],
+  [/assurance/, /assurance/],
+  [/ordinateur|imprimante|materiel|equipement|ecran/, /materiel|equipement/],
+  [/cotisation|adhesion/, /cotisation/],
+  [/don|donation|mecenat|sponsor/, /\bdons?\b|sponsor/],
+];
+export function categorieDevinee(question: string, postes: string[]): string | null {
+  const direct = reconnaitreNom(question, postes);
+  if (direct) return direct;
+  const q = normaliser(question);
+  for (const [mot, poste] of SYNONYMES) {
+    if (!mot.test(q)) continue;
+    const trouve = postes.find((p) => poste.test(normaliser(p)));
+    if (trouve) return trouve;
+  }
+  return null;
+}
+
+/** Bénéficiaire ou payeur lu après « pour / de / chez », sans montant ni mots vides. */
+function tiersApres(question: string, defaut: string): string {
+  const apres = question
+    .split(/\b(?:de la part de|pour|chez|par|from|for|to|at|à|a)\b/i)
+    .slice(1)
+    .join(" ")
+    .replace(/\d[\d\s.,]*\s*(dt|tnd|dinars?|d\b)?/gi, " ")
+    .replace(/\b(de|du|des|le|la|les|l|un|une|paye|payé|recu|reçu)\b/gi, " ")
+    .replace(/['’]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return apres.slice(0, 80) || defaut;
 }
 
 /* ------------------------------------------------------------------ */
@@ -221,8 +319,68 @@ export function comprendre(question: string, c: ContexteAssistant, precedente?: 
     if (client && /^(et|and|pour|for|what about)\b/.test(q)) return { type: "client", nom: client };
   }
 
+  // Politesse et « que sais-tu faire ? ».
+  if (/^(bonjour|bonsoir|salut|hello|hi|coucou|salam|aslema)\b/.test(q) && q.split(" ").length <= 3) return { type: "accueil", politesse: "bonjour" };
+  if (/^(merci|thanks?|thank you|parfait|super|ok merci)\b/.test(q) && q.split(" ").length <= 4) return { type: "accueil", politesse: "merci" };
+  if (/^(aide|help|\?)$|tu (sais|peux) faire quoi|que (sais|peux)-?tu faire|what can you do|tes capacites|a quoi tu sers/.test(q)) {
+    return { type: "accueil", politesse: "capacites" };
+  }
+
+  // « Ne crée pas de facture, dis-moi le solde » : une action niée n'est pas
+  // une demande d'action.
+  const negation = /\b(ne|n)\s+\w+\s+(pas|plus|jamais)\b|\bpas de (facture|depense|recette)|\b(don t|do not|dont)\b/.test(q);
+
+  // Aller à une page : « ouvre le budget », « va aux déclarations ».
+  if (/^(ouvre|ouvrir|va|aller|allons|affiche|montre(-| )?moi la page|emmene|je veux voir|go to|open|show me the)\b/.test(q) && !/\b(combien|solde|total)\b/.test(q)) {
+    const page = PAGES.find((p) => p.mots.test(q));
+    if (page) return { type: "naviguer", page: page.libelle, href: page.href };
+  }
+
+  // Encaisser : « encaisse la F-012 », « Delta a payé », « Nova Labs a réglé sa facture ».
+  if (!negation && (/\b(encaisse|encaisser|encaissez|marque.*payee|mark.*paid)\b/.test(q) || /\b(a|ont) (paye|regle|vire|verse)\b|\bhas paid\b|\bpaid (us|the invoice|his|her|its)\b/.test(q))) {
+    // « F-DEMO-004 » tel quel, ou « la facture 12 » / « la F12 » par son numéro final.
+    const explicite = question.match(/\b(F-[A-Z0-9-]*\d)\b/i)?.[1] ?? null;
+    const chiffres = question.match(/\b(?:factures?|f)\s*(?:n[°o]\s*)?-?\s*0*(\d{1,4})\b/i)?.[1] ?? null;
+    const numero = explicite ?? (chiffres ? `n° ${chiffres}` : null);
+    const enAttente = c.facturesEnAttente ?? [];
+    const parNumero = explicite
+      ? enAttente.find((f) => normaliser(f.numero) === normaliser(explicite))
+      : chiffres
+        ? enAttente.find((f) => Number(f.numero.match(/(\d+)\D*$/)?.[1]) === Number(chiffres))
+        : undefined;
+    const client = reconnaitreNom(question, c.clients);
+    const duClient = client ? enAttente.filter((f) => f.client === client) : [];
+    const f = parNumero ?? (duClient.length === 1 ? duClient[0] : undefined);
+    if (f || client || numero) return { type: "encaisser-facture", factureId: f?.id ?? null, numero: f?.numero ?? numero, client: f?.client ?? client };
+  }
+
+  // Relancer : « relance Medina », « envoie un rappel à … ».
+  if (!negation && /\b(relance|relancer|rappel|remind|reminder|reclame|reclamer)\b/.test(q) && !/\bcomment\b|\bhow\b/.test(q)) {
+    return { type: "relancer", client: reconnaitreNom(question, c.clients) };
+  }
+
+  // Générer un rapport : « rapport de novembre », « rapport d'octobre à décembre ».
+  if (!negation && /\b(genere|generer|fais|faire|cree|creer|prepare|make|create|generate|sors)\b.*\b(rapport|report)\b/.test(q) && !/\bcomment\b|\bhow\b/.test(q)) {
+    const p = lirePeriode(question, c.aujourdhui);
+    const courant = c.aujourdhui.slice(0, 7);
+    return { type: "generer-rapport", mois: p?.mois ?? courant, moisFin: p?.moisFin ?? courant };
+  }
+
+  // Agios : « ajoute un agio de 15 DT », « frais bancaires 2,380 ».
+  if (!negation && (/\bagios?\b/.test(q) || /^frais (bancaires|de tenue|de virement)/.test(q) || /\b(commission|frais) (bancaire|de la banque)/.test(q)) && lireMontantCite(question) && !/\bcomment\b/.test(q)) {
+    return { type: "ajouter-agio", montantHT: lireMontantCite(question), libelle: /virement/.test(q) ? "Frais de virement" : /tenue/.test(q) ? "Commission tenue de compte" : "Agios bancaires", mois: mois ?? c.aujourdhui.slice(0, 7) };
+  }
+
+  // Recette : « ajoute une recette de 30 DT », « j'ai reçu 50 DT de cotisation ».
+  if (!negation && lireMontantCite(question) && (/\b(ajoute|ajouter|enregistre|enregistrer|saisis|saisir|note|add|record)\b.*\b(recettes?|entrees?|encaissements?|income|cotisations?)\b/.test(q) || /\b(j ai|on a|nous avons) (recu|encaisse)\b|\b(received|we got)\b/.test(q))) {
+    const categorie = categorieDevinee(question, c.postesBudget);
+    // « cotisation de Sami » : le payeur est le nom propre après « de ».
+    const payeur = question.match(/\b(?:de la part de|de|d['’])\s*([A-ZÀ-Ý][\wÀ-ÿ'-]+(?:\s+[A-ZÀ-Ý][\wÀ-ÿ'-]+)*)\s*[.!?]?$/)?.[1];
+    return { type: "saisir-recette", montant: lireMontantCite(question), tiers: payeur ?? tiersApres(question, categorie ?? "Recette"), categorie };
+  }
+
   // Actions : toujours une carte de confirmation, jamais exécutées d'office.
-  if (A(/\b(fais|faire|fait|cree|creer|etablis|etablir|emets|emettre|genere|make|create|issue|prepare)\b.*\bfactures?\b|\binvoice\b.*\b(for|of)\b/, q) && !A(/\bcomment\b|\bhow\b/, q)) {
+  if (!negation && (A(/\b(fais|faire|fait|cree|creer|etablis|etablir|emets|emettre|genere|make|create|issue|prepare)\b.*\bfactures?\b|\binvoice\b.*\b(for|of)\b/, q) || (/^factures? (de )?\d/.test(q) && lireMontantCite(question) !== null)) && !A(/\bcomment\b|\bhow\b/, q)) {
     const projet =
       reconnaitreNom(question, c.projets.map((p) => p.nom)) ??
       (() => {
@@ -232,11 +390,11 @@ export function comprendre(question: string, c: ContexteAssistant, precedente?: 
     const p = projet ? c.projets.find((x) => x.nom === projet) : undefined;
     return { type: "creer-facture", projetId: p?.id ?? null, projet: p?.nom ?? null, montantHT: lireMontantCite(question) };
   }
-  if (A(/\b(ajoute|ajouter|enregistre|enregistrer|saisis|saisir|note|add|record|log)\b.*\b(depenses?|sortie|achat|paiement|expense|payment)\b/, q) && !A(/\bcomment\b|\bhow\b/, q)) {
+  if (!negation && (A(/\b(ajoute|ajouter|enregistre|enregistrer|saisis|saisir|note|add|record|log)\b.*\b(depenses?|sortie|achat|paiement|expense|payment)\b/, q) || (/\b(j ai|on a|nous avons) (paye|depense|achete)\b|\bwe (paid|spent)\b/.test(q) && lireMontantCite(question) !== null)) && !A(/\bcomment\b|\bhow\b/, q)) {
     const montant = lireMontantCite(question);
-    const poste = reconnaitreNom(question, c.postesBudget);
-    const apres = question.split(/\b(?:pour|chez|à|a|for|to|at)\b/i).slice(1).join(" ").replace(/\d[\d\s.,]*\s*(dt|tnd|dinars?)?/gi, "").trim();
-    return { type: "saisir-depense", montant, tiers: apres.slice(0, 80) || "Dépense", categorie: poste };
+    // « 12 DT de taxi » : le bénéficiaire peut suivre « de » quand il n'y a ni « pour » ni « chez ».
+    const tiers = /\b(pour|chez|for|to|at)\b/i.test(question) ? tiersApres(question, "Dépense") : (question.match(/\b(?:dt|tnd|dinars?)\s+(?:de|d')\s*(.+)$/i)?.[1]?.trim() ?? "Dépense");
+    return { type: "saisir-depense", montant, tiers: tiers.slice(0, 80), categorie: categorieDevinee(question, c.postesBudget) };
   }
 
   if (A(/\bcomment\b|\bhow (do|can|to)\b|\bou trouver\b|\bwhere\b/, q)) {
@@ -247,14 +405,14 @@ export function comprendre(question: string, c: ContexteAssistant, precedente?: 
   if (A(/\b(chiffre d affaires|\bca\b|plus gros clients?|meilleurs? clients?|principaux clients|turnover|top clients?|biggest clients?|sales)\b/, q)) return { type: "chiffre-affaires" };
   if (A(/\b(cheques?|dettes?|checks?|debts?)\b/, q)) return { type: "cheques" };
   if (A(/\b(echeances?|echeancier|deadline|due dates?|a cloturer|prochaine declaration|date limite|calendrier fiscal)\b/, q)) return { type: "echeances" };
-  if (A(/\b(impayee?s?|non payee?s?|a encaisser|en retard|qui nous doit|creances?|unpaid|overdue|outstanding|owe)\b/, q)) return { type: "impayees" };
+  if (A(/\b(impayee?s?|non payee?s?|a encaisser|en retard|qui nous doit|creances?|unpaid|overdue|outstanding|owe)\b|pas (encore )?(paye|regle)e?s?|n (a|ont) pas (encore )?(paye|regle)|non reglee?s?/, q)) return { type: "impayees" };
   if (A(/\b(a envoyer|pas envoyee?s?|sans pdf|to send|not sent)\b/, q)) return { type: "a-envoyer" };
-  if (A(/\b(declaration|tva a payer|a verser|impots? du mois|tax return|vat)\b/, q)) return { type: "declaration", mois: moisOuCourant };
+  if (A(/\b(declaration|tva|a verser|impots?|fisc|tax return|vat|taxes)\b/, q)) return { type: "declaration", mois: moisOuCourant };
   if (A(/\b(recettes?|revenus?|encaissements?|entrees?|rentrees?|gagne|income|revenue|earned|received)\b/, q)) return { type: "recettes", mois: moisOuCourant };
   if (A(/\b(depenses?|decaissements?|sorties?|depense|achats?|expenses?|spend|spent|spending|costs?)\b/, q)) return { type: "depenses", mois: moisOuCourant };
   if (A(/\b(budget|previsionnel|prevu|forecast|planned)\b/, q)) return { type: "budget", poste: reconnaitreNom(question, c.postesBudget) };
   if (A(/\b(cotisations?|adherents?|membres?|members?|dues)\b/, q)) return { type: "cotisations" };
-  if (A(/\b(solde|tresorerie|combien (on a|avons|reste)|en caisse|en banque|balance|cash|how much (money|do we have))\b/, q)) return { type: "solde" };
+  if (A(/\b(solde|tresorerie|treso|argent|liquidites?|combien (on a|avons|reste)|en caisse|en banque|la caisse|la banque|balance|cash|how much (money|do we have))\b/, q)) return { type: "solde" };
 
   const client = reconnaitreNom(question, c.clients);
   if (client) return { type: "client", nom: client };

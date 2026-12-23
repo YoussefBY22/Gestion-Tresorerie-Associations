@@ -108,3 +108,55 @@ describe("intentions", () => {
     expect(chercherAide("comment déposer un rapport déjà rédigé")?.question).toBe("Comment déposer un rapport déjà rédigé ?");
   });
 });
+
+describe("batterie difficile : il fait le travail", () => {
+  const cx = {
+    ...c,
+    postesBudget: ["Loyer du local", "Transport", "Impression", "Frais bancaires", "Cotisations", "Prestations"],
+    clients: [...c.clients, "Groupe Medina Distribution", "Startup Nova Labs"],
+    facturesEnAttente: [
+      { id: "f4", numero: "F-DEMO-004", client: "Startup Nova Labs" },
+      { id: "f6", numero: "F-DEMO-006", client: "Groupe Medina Distribution" },
+      { id: "f7", numero: "F-DEMO-007", client: "Groupe Medina Distribution" },
+    ],
+  };
+  const t = (q: string) => comprendre(q, cx);
+
+  it("langage familier", () => {
+    expect(t("on a combien d'argent ?").type).toBe("solde");
+    expect(t("c'est quoi notre tréso").type).toBe("solde");
+    expect(t("qui ne nous a pas encore payé ?").type).toBe("impayees");
+    expect(t("factures pas encore réglées").type).toBe("impayees");
+    expect(t("c'est combien la TVA ce mois ?").type).toBe("declaration");
+  });
+
+  it("une action niée n'est pas exécutée", () => {
+    expect(t("ne crée pas de facture, dis-moi juste le solde").type).toBe("solde");
+  });
+
+  it("encaisser par numéro ou par client", () => {
+    expect(t("encaisse la facture F-DEMO-004")).toMatchObject({ type: "encaisser-facture", factureId: "f4" });
+    expect(t("le client Nova Labs a payé sa facture")).toMatchObject({ type: "encaisser-facture", factureId: "f4" });
+    expect(t("encaisse la facture 6")).toMatchObject({ type: "encaisser-facture", factureId: "f6" });
+  });
+
+  it("saisies : recette, dépense devinée, agio, rapport, relance, page", () => {
+    expect(t("ajoute une recette de 30 dinars cotisation de Sami")).toMatchObject({ type: "saisir-recette", montant: 30, tiers: "Sami", categorie: "Cotisations" });
+    expect(t("on a payé 12 dt de taxi")).toMatchObject({ type: "saisir-depense", montant: 12, categorie: "Transport" });
+    expect(t("ajoute un agio de 15 dt")).toMatchObject({ type: "ajouter-agio", montantHT: 15 });
+    expect(t("fais un rapport d'octobre à décembre")).toEqual({ type: "generer-rapport", mois: "2026-10", moisFin: "2026-12" });
+    expect(t("relance Medina")).toEqual({ type: "relancer", client: "Groupe Medina Distribution" });
+    expect(t("ouvre le budget")).toMatchObject({ type: "naviguer", href: "/tresorerie/budget" });
+    expect(t("je veux voir les reçus")).toMatchObject({ type: "naviguer", href: "/tresorerie/recus" });
+  });
+
+  it("politesse et capacités", () => {
+    expect(t("bonjour")).toEqual({ type: "accueil", politesse: "bonjour" });
+    expect(t("merci")).toEqual({ type: "accueil", politesse: "merci" });
+    expect(t("tu sais faire quoi ?")).toEqual({ type: "accueil", politesse: "capacites" });
+  });
+
+  it("« comment … ? » reste de l'aide, pas une action", () => {
+    expect(t("comment je fais une facture ?").type).toBe("aide");
+  });
+});

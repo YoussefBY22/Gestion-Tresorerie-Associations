@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Mic, MicOff, MessageSquareText, Send } from "lucide-react";
 import { Panneau } from "@/components/ui/panneau";
 import { repondreAssistant, type ReponseAssistant } from "@/modules/tresorerie/actions/assistant";
-import { creerFacture, saisirFlux } from "@/modules/tresorerie/actions/tresorerie";
+import { creerFacture, encaisserFacture, saisirFlux } from "@/modules/tresorerie/actions/tresorerie";
+import { ajouterAgios, genererRapportMensuel } from "@/modules/tresorerie/actions/fiscal";
 import { dt } from "@/lib/montants";
 
 type Message = { de: "moi" | "assistant"; texte: string; reponse?: ReponseAssistant; fait?: string };
@@ -43,6 +45,7 @@ export function Assistant() {
   const [langueVoix, setLangueVoix] = useState<"fr-FR" | "en-US">("fr-FR");
   const [voixPossible, setVoixPossible] = useState(false);
   const reco = useRef<Reconnaissance | null>(null);
+  const router = useRouter();
   // Sujet de la dernière réponse : « et février ? » le reprend.
   const suite = useRef<ReponseAssistant["suite"] | null>(null);
   const fin = useRef<HTMLDivElement>(null);
@@ -69,6 +72,8 @@ export function Assistant() {
       try {
         const reponse = await repondreAssistant(q, suite.current ?? null);
         suite.current = reponse.suite ?? null;
+        // « Ouvre le budget » : la page s'ouvre, la conversation reste là.
+        if (reponse.aller) router.push(reponse.aller);
         setMessages((m) => [...m, { de: "assistant", texte: reponse.texte, reponse }]);
       } catch {
         setMessages((m) => [...m, { de: "assistant", texte: "Réponse impossible pour l'instant." }]);
@@ -111,15 +116,32 @@ export function Assistant() {
           d.set("echeance", confirmation.echeance);
           const r = await creerFacture(d);
           fait = r.message;
-        } else {
-          d.set("type", "DECAISSEMENT");
+        } else if (confirmation.type === "depense" || confirmation.type === "recette") {
+          d.set("type", confirmation.type === "depense" ? "DECAISSEMENT" : "ENCAISSEMENT");
           d.set("montant", String(confirmation.montant));
           d.set("date", new Date().toISOString().slice(0, 10));
           d.set("tiers", confirmation.tiers);
           d.set("categorie", confirmation.categorie);
           d.set("modePaiement", mode ?? "ESPECES");
           await saisirFlux(d);
-          fait = "Dépense enregistrée dans Opérations.";
+          fait = confirmation.type === "depense" ? "Dépense enregistrée dans Opérations." : "Recette enregistrée dans Opérations.";
+        } else if (confirmation.type === "encaissement") {
+          d.set("date", new Date().toISOString().slice(0, 10));
+          d.set("modePaiement", mode ?? "VIREMENT");
+          await encaisserFacture(confirmation.factureId, d);
+          fait = `${confirmation.numero} encaissée.`;
+        } else if (confirmation.type === "agio") {
+          d.set("mois", confirmation.mois);
+          d.set("libelle", confirmation.libelle);
+          d.set("montantHT", String(confirmation.montantHT));
+          d.set("tauxTVA", "19");
+          await ajouterAgios(d);
+          fait = "Agios ajoutés à la déclaration.";
+        } else {
+          d.set("mois", confirmation.mois);
+          d.set("moisFin", confirmation.moisFin);
+          await genererRapportMensuel(d);
+          fait = "Rapport généré : il est dans Documents.";
         }
       } catch (err) {
         fait = err instanceof Error ? err.message : String(err);
@@ -178,6 +200,15 @@ export function Assistant() {
                       enCours={enCours}
                       confirmer={(mode) => confirmer(i, m.reponse!.confirmation!, mode)}
                     />
+                  ) : null}
+                  {m.reponse?.liens?.length ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {m.reponse.liens.map((l) => (
+                        <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90">
+                          {l.libelle}
+                        </a>
+                      ))}
+                    </div>
                   ) : null}
                   {m.reponse?.lien ? (
                     <Link href={m.reponse.lien.href} onClick={() => setOuvert(false)} className="mt-2 inline-block text-xs text-primary hover:underline">
@@ -249,38 +280,60 @@ function CarteConfirmation({
   enCours: boolean;
   confirmer: (mode?: string) => void;
 }) {
+  const montant = "montant" in confirmation ? confirmation.montant : 0;
   // Plus de 500 DT : virement ou chèque (décret-loi 2011-88).
-  const [mode, setMode] = useState(confirmation.type === "depense" && confirmation.montant > 500 ? "VIREMENT" : "ESPECES");
+  const [mode, setMode] = useState(confirmation.type === "encaissement" || montant > 500 ? "VIREMENT" : "ESPECES");
+  const ligne = (l: string, v: string) => (
+    <div key={l} className="flex justify-between gap-3">
+      <dt className="text-muted-foreground">{l}</dt>
+      <dd className="text-right tabular-nums">{v}</dd>
+    </div>
+  );
+  const choixMode = (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-muted-foreground">Paiement</dt>
+      <dd>
+        <select aria-label="Mode de paiement" value={mode} onChange={(e) => setMode(e.target.value)} className="h-7 rounded border border-border bg-card px-1">
+          <option value="ESPECES">Espèces</option>
+          <option value="VIREMENT">Virement</option>
+          <option value="CHEQUE">Chèque</option>
+        </select>
+      </dd>
+    </div>
+  );
+  let details: React.ReactNode;
+  let action: string;
+  switch (confirmation.type) {
+    case "facture":
+      details = [ligne("Affaire", confirmation.projet), ligne("Montant HT", dt(confirmation.montantHT)), ligne("TVA · échéance", `19 % · ${confirmation.echeance}`)];
+      action = "Émettre la facture";
+      break;
+    case "depense":
+    case "recette":
+      details = [ligne("Montant", dt(confirmation.montant)), ligne(confirmation.type === "depense" ? "Pour" : "De", confirmation.tiers), ligne("Catégorie", confirmation.categorie), choixMode];
+      action = confirmation.type === "depense" ? "Enregistrer la dépense" : "Enregistrer la recette";
+      break;
+    case "encaissement":
+      details = [ligne("Facture", confirmation.numero), ligne("Client", confirmation.client), ligne("Montant", dt(confirmation.montant)), choixMode];
+      action = "Encaisser";
+      break;
+    case "agio":
+      details = [ligne("Libellé", confirmation.libelle), ligne("Montant HT", dt(confirmation.montantHT)), ligne("TVA (19 %)", dt(Math.round(confirmation.montantHT * 190) / 1000)), ligne("Déclaration", confirmation.mois)];
+      action = "Ajouter les agios";
+      break;
+    case "rapport":
+      details = [ligne("Du mois", confirmation.mois), ligne("Au mois", confirmation.moisFin)];
+      action = "Générer le rapport";
+      break;
+  }
   return (
     <div className="mt-2 space-y-2 rounded-lg border border-border bg-muted/40 p-2.5 text-xs">
-      {confirmation.type === "facture" ? (
-        <dl className="space-y-1">
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Affaire</dt><dd className="text-right">{confirmation.projet}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Montant HT</dt><dd className="tabular-nums">{dt(confirmation.montantHT)}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">TVA · échéance</dt><dd>19 % · {confirmation.echeance}</dd></div>
-        </dl>
-      ) : (
-        <dl className="space-y-1">
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Montant</dt><dd className="tabular-nums">{dt(confirmation.montant)}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Pour</dt><dd className="text-right">{confirmation.tiers}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Catégorie</dt><dd>{confirmation.categorie}</dd></div>
-          <div className="flex items-center justify-between gap-3">
-            <dt className="text-muted-foreground">Paiement</dt>
-            <dd>
-              <select aria-label="Mode de paiement" value={mode} onChange={(e) => setMode(e.target.value)} className="h-7 rounded border border-border bg-card px-1">
-                <option value="ESPECES">Espèces</option>
-                <option value="VIREMENT">Virement</option>
-                <option value="CHEQUE">Chèque</option>
-              </select>
-            </dd>
-          </div>
-        </dl>
-      )}
+      <dl className="space-y-1">{details}</dl>
       {fait ? (
         <p className="font-medium text-success">{fait}</p>
       ) : (
         <button type="button" disabled={enCours} onClick={() => confirmer(mode)} className="h-8 w-full rounded-md bg-primary font-medium text-primary-foreground disabled:opacity-50">
-          {confirmation.type === "facture" ? "Émettre la facture" : "Enregistrer la dépense"}
+          {action}
         </button>
       )}
     </div>

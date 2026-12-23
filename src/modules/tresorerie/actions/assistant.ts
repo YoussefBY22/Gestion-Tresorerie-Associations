@@ -12,6 +12,7 @@ import { calculerDeclarationDuMois, soldesActuels } from "@/modules/tresorerie/a
 import { comprendre, langue as devinerLangue, type Langue, type Suite } from "@/modules/tresorerie/services/assistant";
 import { libelleMois, netAPayerFacture } from "@/modules/tresorerie/services/fiscal";
 import { dt } from "@/lib/montants";
+import { lienEmail, lienWhatsApp } from "@/lib/liens-contact";
 
 export type ReponseAssistant = {
   texte: string;
@@ -21,7 +22,15 @@ export type ReponseAssistant = {
   lien?: { libelle: string; href: string };
   confirmation?:
     | { type: "facture"; projetId: string; projet: string; montantHT: number; echeance: string }
-    | { type: "depense"; montant: number; tiers: string; categorie: string };
+    | { type: "depense"; montant: number; tiers: string; categorie: string }
+    | { type: "recette"; montant: number; tiers: string; categorie: string }
+    | { type: "encaissement"; factureId: string; numero: string; client: string; montant: number }
+    | { type: "agio"; mois: string; montantHT: number; libelle: string }
+    | { type: "rapport"; mois: string; moisFin: string };
+  /** Liens prêts (relance par e-mail ou WhatsApp). */
+  liens?: { libelle: string; href: string }[];
+  /** Page à ouvrir tout de suite (« ouvre le budget »). */
+  aller?: string;
   langue: Langue;
 };
 
@@ -66,11 +75,33 @@ export async function repondreAssistant(question: string, precedente?: Suite | n
   const nomClient = new Map(clients.map((c) => [String(c._id), c.organisation ?? ""]));
   const lignesBudget = (budget?.lignes ?? []).filter((l) => l.libelle);
   const aujourdhui = new Date().toISOString().slice(0, 10);
+  // Factures à encaisser (net après avoirs) : « encaisse la F-012 », « Delta a payé ».
+  const facturesOuvertes = await FactureModel.find({ mandat: mandat._id, statut: "EMISE" })
+    .select("numero montantHT tauxTVA timbreFiscal projet echeance")
+    .lean();
+  const avoirsOuverts = await AvoirModel.find({ facture: { $in: facturesOuvertes.map((f) => f._id) } }).select("facture montantHT").lean();
+  const creditOuvert = new Map<string, number>();
+  for (const a of avoirsOuverts) creditOuvert.set(String(a.facture), (creditOuvert.get(String(a.facture)) ?? 0) + a.montantHT);
+  const projetsParId = new Map(projets.map((p) => [String(p._id), p]));
+  const enAttente = facturesOuvertes
+    .map((f) => {
+      const p = projetsParId.get(String(f.projet));
+      return {
+        id: String(f._id),
+        numero: f.numero,
+        client: (p && nomClient.get(String(p.client))) || p?.nom || "",
+        net: netAPayerFacture({ ...f, avoirsHT: creditOuvert.get(String(f._id)) ?? 0 }),
+        echeance: f.echeance,
+      };
+    })
+    .filter((f) => f.net > 0);
+
   const intention = comprendre(texteQuestion, {
     aujourdhui,
     clients: clients.map((c) => c.organisation ?? "").filter(Boolean),
     projets: projets.map((p) => ({ id: String(p._id), nom: p.nom, client: nomClient.get(String(p.client)) ?? "" })),
     postesBudget: lignesBudget.map((l) => l.libelle as string),
+    facturesEnAttente: enAttente.map((f) => ({ id: f.id, numero: f.numero, client: f.client })),
   }, suitePrecedente);
   const reponse = await calculer();
   // Le sujet de cette réponse, pour la question suivante.
@@ -333,8 +364,59 @@ export async function repondreAssistant(question: string, precedente?: Suite | n
         langue: lg,
       };
     }
+    case "accueil": {
+      if (intention.politesse === "merci") return { texte: t("Avec plaisir.", "You're welcome."), langue: lg };
+      return {
+        texte: t(
+          intention.politesse === "bonjour" ? "Bonjour ! Je réponds sur vos comptes et je fais des saisies pour vous :" : "Je réponds sur vos comptes et je fais des saisies pour vous :",
+          "Hello! I answer about your accounts and do entries for you:"
+        ),
+        lignes: [
+          { libelle: t("Questions", "Questions"), valeur: t("solde, recettes, dépenses, impayés, budget, déclaration, dons, chèques, client", "balance, income, expenses, unpaid, budget, tax, donations") },
+          { libelle: t("Saisies", "Entries"), valeur: t("facture, dépense, recette, agio, encaissement", "invoice, expense, income, bank fee, payment") },
+          { libelle: t("Documents", "Documents"), valeur: t("rapport sur une période, relance d'un client", "period report, client reminder") },
+          { libelle: t("Aide", "Help"), valeur: t("« comment … ? » sur chaque page", "“how do I …?” on every page") },
+        ],
+        langue: lg,
+      };
+    }
+    case "naviguer":
+      return { texte: t(`J'ouvre ${intention.page}.`, `Opening ${intention.page}.`), lien: { libelle: intention.page, href: intention.href }, aller: intention.href, langue: lg };
+    case "relancer": {
+      const aRelancer = enAttente.filter((f) => !intention.client || f.client === intention.client);
+      if (!intention.client || !aRelancer.length) {
+        return {
+          texte: intention.client
+            ? t(`${intention.client} n'a aucune facture à régler.`, `${intention.client} has no unpaid invoice.`)
+            : t("Quel client relancer ? Par exemple : « relance Medina ».", "Which client? E.g. “remind Medina”."),
+          langue: lg,
+        };
+      }
+      const sesProjets = projets.filter((p) => nomClient.get(String(p.client)) === intention.client).map((p) => p._id);
+      const fiche = await FicheClientModel.findOne({ projet: { $in: sesProjets } }).select("contact email telephone").lean();
+      const total = aRelancer.reduce((s, f) => s + f.net, 0);
+      const liste = aRelancer.map((f) => `${f.numero} (${dt(f.net)}, échéance ${df.format(new Date(f.echeance))})`).join(", ");
+      const message = `${fiche?.contact ? `Bonjour ${fiche.contact},` : "Bonjour,"}\n\nSauf erreur de notre part, ${aRelancer.length > 1 ? "les factures suivantes restent" : "la facture suivante reste"} à régler : ${liste}, soit ${dt(total)}.\nPourriez-vous nous indiquer la date de règlement prévue ?\n\nCordialement`;
+      const sujet = `Rappel — ${aRelancer.map((f) => f.numero).join(", ")}`;
+      const mail = lienEmail(fiche?.email, sujet, message);
+      const wa = lienWhatsApp(fiche?.telephone, message);
+      const liens = [...(mail ? [{ libelle: t("Envoyer l'e-mail", "Send e-mail"), href: mail }] : []), ...(wa ? [{ libelle: "WhatsApp", href: wa }] : [])];
+      return {
+        texte: liens.length
+          ? t(`Relance prête pour ${intention.client} : ${aRelancer.length} facture${aRelancer.length > 1 ? "s" : ""}, ${dt(total)}.`, `Reminder ready for ${intention.client}.`)
+          : t(`${intention.client} doit ${dt(total)}, mais sa fiche n'a ni e-mail ni téléphone : complétez le registre des clients.`, `No e-mail or phone on file for ${intention.client}.`),
+        lignes: aRelancer.map((f) => ({ libelle: f.numero, valeur: dt(f.net) })),
+        liens,
+        langue: lg,
+      };
+    }
     case "creer-facture":
-    case "saisir-depense": {
+    case "saisir-depense":
+    case "saisir-recette":
+    case "encaisser-facture":
+    case "ajouter-agio":
+    case "generer-rapport": {
+
       if (!can(session.user.roles, "tresorerie", "ecrire")) {
         return { texte: t("Votre compte peut consulter, pas saisir.", "Your account can read, not write."), langue: lg };
       }
@@ -355,9 +437,54 @@ export async function repondreAssistant(question: string, precedente?: Suite | n
           langue: lg,
         };
       }
+      if (intention.type === "encaisser-facture") {
+        const f = enAttente.find((x) => x.id === intention.factureId);
+        if (!f) {
+          const duClient = enAttente.filter((x) => !intention.client || x.client === intention.client);
+          return {
+            texte: intention.client && !duClient.length
+              ? t(`${intention.client} n'a aucune facture à encaisser.`, `${intention.client} has no unpaid invoice.`)
+              : t("Quelle facture ? Précisez son numéro :", "Which invoice? Give its number:"),
+            lignes: duClient.slice(0, 6).map((x) => ({ libelle: `${x.numero} · ${x.client}`, valeur: dt(x.net) })),
+            langue: lg,
+          };
+        }
+        return {
+          texte: t("Encaissement prêt — vérifiez avant de confirmer :", "Payment ready — check before confirming:"),
+          confirmation: { type: "encaissement", factureId: f.id, numero: f.numero, client: f.client, montant: f.net },
+          langue: lg,
+        };
+      }
+      if (intention.type === "ajouter-agio") {
+        if (!intention.montantHT) return { texte: t("Quel montant d'agios ?", "What amount of bank fees?"), langue: lg };
+        return {
+          texte: t(`Agios à ajouter à la déclaration ${de(nomMois(intention.mois))} — vérifiez :`, "Bank fees to add — check:"),
+          confirmation: { type: "agio", mois: intention.mois, montantHT: intention.montantHT, libelle: intention.libelle },
+          langue: lg,
+        };
+      }
+      if (intention.type === "generer-rapport") {
+        return {
+          texte: t(
+            intention.mois === intention.moisFin ? `Rapport financier ${de(nomMois(intention.mois))} prêt à générer :` : `Rapport ${de(nomMois(intention.mois))} à ${nomMois(intention.moisFin)} prêt à générer :`,
+            "Report ready to generate:"
+          ),
+          confirmation: { type: "rapport", mois: intention.mois, moisFin: intention.moisFin },
+          langue: lg,
+        };
+      }
       if (!intention.montant) {
         return { texte: t("Quel montant ? Par exemple : « dépense de 45 DT pour le transport ».", "What amount? E.g. “expense of 45 for transport”."), langue: lg };
       }
+      if (intention.type === "saisir-recette") {
+        const categorieR = intention.categorie ?? lignesBudget.find((l) => String(l.section).startsWith("RECETTES"))?.libelle ?? "Divers";
+        return {
+          texte: t("Recette prête à enregistrer — vérifiez avant de confirmer :", "Income ready — check before confirming:"),
+          confirmation: { type: "recette", montant: intention.montant, tiers: intention.tiers, categorie: categorieR as string },
+          langue: lg,
+        };
+      }
+
       const categorie = intention.categorie ?? lignesBudget.find((l) => !String(l.section).startsWith("RECETTES"))?.libelle ?? "Divers";
       return {
         texte: t("Dépense prête à enregistrer — vérifiez avant de confirmer :", "Expense ready — check before confirming:"),
