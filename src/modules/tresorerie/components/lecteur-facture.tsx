@@ -13,7 +13,7 @@ import { analyserFacture, type FactureLue } from "@/modules/tresorerie/services/
  * ne décide pas. La facture reste l'original du fournisseur : on n'en fait
  * pas un document modifiable.
  */
-export function LecteurFacture() {
+export function LecteurFacture({ fournisseursConnus = [] }: { fournisseursConnus?: string[] }) {
   const ancre = useRef<HTMLSpanElement>(null);
   const [etat, setEtat] = useState<{ etape: "lecture" | "fini" | "erreur"; progression?: number; lue?: FactureLue; message?: string } | null>(null);
 
@@ -34,7 +34,7 @@ export function LecteurFacture() {
       const { preparerImage } = await import("@/modules/tresorerie/services/extraction-releve");
       const { data } = await worker.recognize(await preparerImage(jpeg));
       await worker.terminate();
-      const lue = analyserFacture(data.text);
+      const lue = analyserFacture(data.text, fournisseursConnus);
       remplir(lue);
       setEtat({ etape: "fini", lue });
     } catch (err) {

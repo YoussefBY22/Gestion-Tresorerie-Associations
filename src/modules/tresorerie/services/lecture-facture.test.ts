@@ -99,3 +99,14 @@ DEUX MILLE QUATRE CENT QUATRE VINGT OIX DINARS HUIT CENT VINGT CINQ MILLIMES`;
     expect(analyserFacture("Tunis, le 6 janvier 2026").date).toBe("2026-01-06");
   });
 });
+
+describe("fournisseur déjà connu", () => {
+  it("reconnaît un fournisseur du registre malgré une faute d'OCR", () => {
+    const texte = "Factui\nPLUXEE TUNISTE SA\nFacture N° C26/022946\nNet à payer 2 490,825 DT";
+    expect(analyserFacture(texte, ["Pluxee Tunisie", "Imprimerie Ennour"]).fournisseur).toBe("Pluxee Tunisie");
+  });
+
+  it("garde l'en-tête quand aucun fournisseur connu ne correspond", () => {
+    expect(analyserFacture("STE ALPHA SARL\nFacture N° 12", ["Pluxee Tunisie"]).fournisseur).toBe("STE ALPHA SARL");
+  });
+});

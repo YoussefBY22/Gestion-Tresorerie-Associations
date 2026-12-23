@@ -10,6 +10,7 @@ import { MandatModel } from "@/modules/core/models";
 import {
   DeclarationMensuelleModel,
   FactureFournisseurModel,
+  FournisseurModel,
   MODES_REGLEMENT,
 } from "@/modules/tresorerie/models";
 import {
@@ -90,6 +91,8 @@ export default async function DeclarationPage({
   let aQuittance = false;
   let agios: { id: string; libelle?: string; montantHT: number }[] = [];
   let autresLignes: { id: string; libelle: string; montant: number }[] = [];
+  // Fournisseurs déjà connus : la lecture d'une facture photographiée les reconnaît.
+  let fournisseursConnus: string[] = [];
   let factures: {
     id: string;
     reference: string;
@@ -149,6 +152,12 @@ export default async function DeclarationPage({
       documentId = enBase?.document ? String(enBase.document) : null;
       preuveRef = enBase?.preuveRef ?? undefined;
       aQuittance = Boolean(enBase?.quittanceFichierId);
+      fournisseursConnus = [
+        ...new Set([
+          ...(await FournisseurModel.find({}).select("nom").lean()).map((f) => f.nom),
+          ...(await FactureFournisseurModel.distinct("fournisseur")),
+        ]),
+      ].filter(Boolean).slice(0, 500);
       autresLignes = (enBase?.autresLignes ?? []).map((l) => ({ id: String(l._id), libelle: l.libelle, montant: l.montant }));
       agios = (enBase?.agios ?? []).map((a) => ({
         id: String(a._id),
@@ -383,7 +392,7 @@ export default async function DeclarationPage({
                       className="space-y-3 md:max-w-2xl"
                     >
                       <input type="hidden" name="mois" value={mois} />
-                      <LecteurFacture />
+                      <LecteurFacture fournisseursConnus={fournisseursConnus} />
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label className="block text-sm sm:col-span-2">
                           Fournisseur

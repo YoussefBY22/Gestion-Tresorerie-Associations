@@ -8,6 +8,8 @@
  * d'enregistrer : un champ laissé vide vaut mieux qu'un montant inventé.
  */
 
+import { reconnaitreNom } from "./assistant";
+
 export type FactureLue = {
   fournisseur?: string;
   matriculeFiscal?: string;
@@ -178,7 +180,15 @@ export function lireFournisseur(texte: string): string | undefined {
     .slice(0, 120);
 }
 
-export function analyserFacture(texte: string): FactureLue {
+/**
+ * Fournisseur déjà connu (registre, factures passées) cité dans le texte,
+ * même déformé par l'OCR : mieux qu'une ligne d'en-tête devinée.
+ */
+export function fournisseurConnu(texte: string, connus: string[]): string | undefined {
+  return reconnaitreNom(texte, connus) ?? undefined;
+}
+
+export function analyserFacture(texte: string, connus: string[] = []): FactureLue {
   let ht = montantApres(texte, ["total\\s*h\\.?\\s*t\\.?", "montant\\s*h\\.?\\s*t\\.?", "\\bh\\.?t\\.?\\b"]);
   let ttc = montantApres(texte, ["net\\s*[àa]\\s*payer", "total\\s*t\\.?t\\.?c\\.?", "montant\\s*t\\.?t\\.?c\\.?"]);
   // Le total en lettres tranche : « 2490825 » (virgule perdue) devient
@@ -206,7 +216,7 @@ export function analyserFacture(texte: string): FactureLue {
     if (h > 0) ht = h;
   }
   return {
-    fournisseur: lireFournisseur(texte),
+    fournisseur: fournisseurConnu(texte, connus) ?? lireFournisseur(texte),
     matriculeFiscal: lireMatricule(texte),
     reference: lireReference(texte),
     date: lireDate(texte),
