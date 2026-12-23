@@ -199,11 +199,26 @@ export function chercherAide(question: string): AideTrouvee | null {
 
 const A = (re: RegExp, q: string) => re.test(q);
 
-/** Ramène une question à une intention, ou à l'aide en dernier recours. */
-export function comprendre(question: string, c: ContexteAssistant): Intention {
+/** Ce qu'il faut retenir d'une réponse pour comprendre la question suivante. */
+export type Suite = { type: "recettes" | "depenses" | "declaration"; mois: string } | { type: "client"; nom: string };
+
+/**
+ * Ramène une question à une intention, ou à l'aide en dernier recours.
+ * `precedente` : le sujet de la question d'avant, pour « et février ? »,
+ * « et pour Alpha Conseil ? ».
+ */
+export function comprendre(question: string, c: ContexteAssistant, precedente?: Suite | null): Intention {
   const q = normaliser(question);
   const mois = lireMois(question, c.aujourdhui);
   const moisOuCourant = mois ?? c.aujourdhui.slice(0, 7);
+
+  // Suite de conversation : une question courte qui ne dit que le mois ou
+  // le nom reprend le sujet précédent.
+  if (precedente && (/^(et|and|pour|for|what about|ou|sinon)\b/.test(q) || q.split(" ").length <= 3)) {
+    if (mois && precedente.type !== "client") return { type: precedente.type, mois };
+    const client = reconnaitreNom(question, c.clients);
+    if (client && /^(et|and|pour|for|what about)\b/.test(q)) return { type: "client", nom: client };
+  }
 
   // Actions : toujours une carte de confirmation, jamais exécutées d'office.
   if (A(/\b(fais|faire|fait|cree|creer|etablis|etablir|emets|emettre|genere|make|create|issue|prepare)\b.*\bfactures?\b|\binvoice\b.*\b(for|of)\b/, q) && !A(/\bcomment\b|\bhow\b/, q)) {

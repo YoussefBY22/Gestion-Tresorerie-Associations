@@ -38,6 +38,18 @@ describe("entités", () => {
   });
 });
 
+describe("suite de conversation", () => {
+  it("« et février ? » reprend le sujet précédent avec le nouveau mois", () => {
+    expect(comprendre("et février ?", c, { type: "recettes", mois: "2026-01" })).toEqual({ type: "recettes", mois: "2026-02" });
+    expect(comprendre("and last month?", c, { type: "depenses", mois: "2026-12" })).toEqual({ type: "depenses", mois: "2026-11" });
+    expect(comprendre("et pour Alpha Conseil ?", c, { type: "client", nom: "Clinique Les Oliviers" })).toEqual({ type: "client", nom: "Société Alpha Conseil" });
+  });
+
+  it("une vraie nouvelle question ne s'en laisse pas distraire", () => {
+    expect(comprendre("Quelles factures sont impayées ?", c, { type: "recettes", mois: "2026-01" })).toEqual({ type: "impayees" });
+  });
+});
+
 describe("intentions", () => {
   const t = (q: string) => comprendre(q, c);
 

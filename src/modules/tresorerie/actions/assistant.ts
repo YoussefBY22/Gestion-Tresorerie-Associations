@@ -9,12 +9,14 @@ import { ClientModel, CotisationModel, ProjetModel } from "@/modules/base/models
 import { DocumentModel } from "@/modules/documents/models";
 import { AvoirModel, BudgetPrevisionnelModel, ChequeOuDetteModel, DeclarationMensuelleModel, DonModel, FactureModel, FicheClientModel, FluxTresorerieModel } from "@/modules/tresorerie/models";
 import { calculerDeclarationDuMois, soldesActuels } from "@/modules/tresorerie/actions/fiscal";
-import { comprendre, langue as devinerLangue, type Langue } from "@/modules/tresorerie/services/assistant";
+import { comprendre, langue as devinerLangue, type Langue, type Suite } from "@/modules/tresorerie/services/assistant";
 import { libelleMois, netAPayerFacture } from "@/modules/tresorerie/services/fiscal";
 import { dt } from "@/lib/montants";
 
 export type ReponseAssistant = {
   texte: string;
+  /** Sujet à garder pour comprendre la question suivante (« et février ? »). */
+  suite?: Suite;
   lignes?: { libelle: string; valeur: string }[];
   lien?: { libelle: string; href: string };
   confirmation?:
@@ -31,11 +33,21 @@ const df = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", ye
  * requête n'est fabriquée à partir du texte : la question choisit une
  * intention parmi une liste fermée, et chaque intention a son calcul.
  */
-export async function repondreAssistant(question: string): Promise<ReponseAssistant> {
+export async function repondreAssistant(question: string, precedente?: Suite | null): Promise<ReponseAssistant> {
   const session = await exigerModuleEtPermission("tresorerie", "lire");
   const texteQuestion = z.string().trim().min(1).max(300).parse(question);
+  const suitePrecedente = z
+    .union([
+      z.object({ type: z.enum(["recettes", "depenses", "declaration"]), mois: z.string().regex(/^\d{4}-\d{2}$/) }),
+      z.object({ type: z.literal("client"), nom: z.string().max(150) }),
+    ])
+    .nullish()
+    .catch(null)
+    .parse(precedente);
   const lg = devinerLangue(texteQuestion);
   const t = (fr: string, en: string) => (lg === "en" ? en : fr);
+  // « d'octobre », « d'avril », mais « de mars ».
+  const de = (libelle: string) => (/^[aeiouyéèh]/i.test(libelle) ? `d'${libelle}` : `de ${libelle}`);
   // Le mois dans la langue de la question.
   const nomMois = (m: string) =>
     lg === "en"
@@ -59,7 +71,16 @@ export async function repondreAssistant(question: string): Promise<ReponseAssist
     clients: clients.map((c) => c.organisation ?? "").filter(Boolean),
     projets: projets.map((p) => ({ id: String(p._id), nom: p.nom, client: nomClient.get(String(p.client)) ?? "" })),
     postesBudget: lignesBudget.map((l) => l.libelle as string),
-  });
+  }, suitePrecedente);
+  const reponse = await calculer();
+  // Le sujet de cette réponse, pour la question suivante.
+  if (intention.type === "recettes" || intention.type === "depenses" || intention.type === "declaration") {
+    reponse.suite = { type: intention.type, mois: intention.mois };
+  } else if (intention.type === "client") reponse.suite = { type: "client", nom: intention.nom };
+  return reponse;
+
+  async function calculer(): Promise<ReponseAssistant> {
+    if (!mandat) return { texte: t("Aucun exercice actif.", "No active financial year."), langue: lg };
 
   const fluxDuMois = async (mois: string, type: "ENCAISSEMENT" | "DECAISSEMENT") => {
     const debut = new Date(`${mois}-01T00:00:00.000Z`);
@@ -91,8 +112,8 @@ export async function repondreAssistant(question: string): Promise<ReponseAssist
       const mois = nomMois(intention.mois);
       return {
         texte: entree
-          ? t(`Recettes de ${mois} : ${dt(total)} (${flux.length} opération${flux.length > 1 ? "s" : ""}).`, `Income for ${mois}: ${dt(total)} (${flux.length} transactions).`)
-          : t(`Dépenses de ${mois} : ${dt(total)} (${flux.length} opération${flux.length > 1 ? "s" : ""}).`, `Expenses for ${mois}: ${dt(total)} (${flux.length} transactions).`),
+          ? t(`Recettes ${de(mois)} : ${dt(total)} (${flux.length} opération${flux.length > 1 ? "s" : ""}).`, `Income for ${mois}: ${dt(total)} (${flux.length} transactions).`)
+          : t(`Dépenses ${de(mois)} : ${dt(total)} (${flux.length} opération${flux.length > 1 ? "s" : ""}).`, `Expenses for ${mois}: ${dt(total)} (${flux.length} transactions).`),
         lignes: [...parCategorie.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([libelle, v]) => ({ libelle, valeur: dt(v) })),
         lien: { libelle: t("Opérations", "Transactions"), href: "/tresorerie/flux" },
         langue: lg,
@@ -134,7 +155,7 @@ export async function repondreAssistant(question: string): Promise<ReponseAssist
     case "declaration": {
       const { declaration: d } = await calculerDeclarationDuMois(mandat._id, intention.mois);
       return {
-        texte: t(`Déclaration de ${nomMois(intention.mois)} : ${dt(d.montantAPayer)} à verser.`, `${nomMois(intention.mois)} tax return: ${dt(d.montantAPayer)} to pay.`),
+        texte: t(`Déclaration ${de(nomMois(intention.mois))} : ${dt(d.montantAPayer)} à verser.`, `${nomMois(intention.mois)} tax return: ${dt(d.montantAPayer)} to pay.`),
         lignes: [
           { libelle: t("TVA à payer", "VAT payable"), valeur: dt(d.tvaAPayer) },
           ...(d.tvaAReporter ? [{ libelle: t("Crédit de TVA reporté", "VAT credit carried forward"), valeur: dt(-d.tvaAReporter) }] : []),
@@ -334,4 +355,5 @@ export async function repondreAssistant(question: string): Promise<ReponseAssist
       return { texte: intention.reponse.reponse, lien: { libelle: t("Ouvrir la page", "Open the page"), href: intention.reponse.lien }, langue: lg };
     }
   }
+}
 }

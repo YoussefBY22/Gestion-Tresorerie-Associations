@@ -43,6 +43,8 @@ export function Assistant() {
   const [langueVoix, setLangueVoix] = useState<"fr-FR" | "en-US">("fr-FR");
   const [voixPossible, setVoixPossible] = useState(false);
   const reco = useRef<Reconnaissance | null>(null);
+  // Sujet de la dernière réponse : « et février ? » le reprend.
+  const suite = useRef<ReponseAssistant["suite"] | null>(null);
   const fin = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,7 +67,8 @@ export function Assistant() {
     setMessages((m) => [...m, { de: "moi", texte: q }]);
     demarrer(async () => {
       try {
-        const reponse = await repondreAssistant(q);
+        const reponse = await repondreAssistant(q, suite.current ?? null);
+        suite.current = reponse.suite ?? null;
         setMessages((m) => [...m, { de: "assistant", texte: reponse.texte, reponse }]);
       } catch {
         setMessages((m) => [...m, { de: "assistant", texte: "Réponse impossible pour l'instant." }]);
