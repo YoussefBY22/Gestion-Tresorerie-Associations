@@ -175,6 +175,44 @@ async function refuserSiClose(mandatId: Types.ObjectId, mois: string) {
 /* Agios                                                               */
 /* ------------------------------------------------------------------ */
 
+export async function ajouterLigneDeclaration(formData: FormData) {
+  const session = await exigerModuleEtPermission("tresorerie", "ecrire");
+  const donnees = z
+    .object({
+      mois: z.string().regex(MOIS),
+      libelle: z.string().trim().min(2).max(150),
+      montant: z.coerce.number().positive(),
+    })
+    .parse({ mois: formData.get("mois"), libelle: formData.get("libelle"), montant: formData.get("montant") });
+  await connectDb();
+  const mandat = await mandatActifRequis();
+  await refuserSiClose(mandat._id, donnees.mois);
+  await DeclarationMensuelleModel.updateOne(
+    { mandat: mandat._id, mois: donnees.mois },
+    { $setOnInsert: { statut: "BROUILLON" }, $push: { autresLignes: { libelle: donnees.libelle, montant: donnees.montant } } },
+    { upsert: true }
+  );
+  await journaliser(session, {
+    action: "declaration.ligne.ajouter",
+    entite: "DeclarationMensuelle",
+    details: `${donnees.mois} — ${donnees.libelle} — ${dt(donnees.montant)}`,
+  });
+  revalidatePath(`/tresorerie/declaration`);
+}
+
+export async function retirerLigneDeclaration(formData: FormData) {
+  const session = await exigerModuleEtPermission("tresorerie", "ecrire");
+  const { mois, ligneId } = z
+    .object({ mois: z.string().regex(MOIS), ligneId: z.string().regex(/^[a-f0-9]{24}$/) })
+    .parse({ mois: formData.get("mois"), ligneId: formData.get("ligneId") });
+  await connectDb();
+  const mandat = await mandatActifRequis();
+  await refuserSiClose(mandat._id, mois);
+  await DeclarationMensuelleModel.updateOne({ mandat: mandat._id, mois }, { $pull: { autresLignes: { _id: new Types.ObjectId(ligneId) } } });
+  await journaliser(session, { action: "declaration.ligne.retirer", entite: "DeclarationMensuelle", details: `${mois} — ${ligneId}` });
+  revalidatePath(`/tresorerie/declaration`);
+}
+
 export async function ajouterAgios(formData: FormData) {
   const session = await exigerModuleEtPermission("tresorerie", "ecrire");
   const donnees = z
@@ -237,7 +275,7 @@ export async function calculerDeclarationDuMois(
   const fin = new Date(debut);
   fin.setUTCMonth(fin.getUTCMonth() + 1);
 
-  const [emises, avoirs, recues, courante, precedente, matricule] = await Promise.all([
+  const [emises, avoirs, recues, courante, precedente, matricule, prorata] = await Promise.all([
     FactureModel.find({
       mandat: mandatId,
       emission: { $gte: debut, $lt: fin },
@@ -255,6 +293,7 @@ export async function calculerDeclarationDuMois(
     }).lean(),
     // Le code TVA du matricule dit si la structure récupère la TVA.
     getParametre<string>("general.matriculeFiscal").catch(() => ""),
+    getParametre<number>("general.prorataTVA").catch(() => 100),
   ]);
 
   // Le report ne vient que d'une déclaration CLOSE : un brouillon peut encore
@@ -292,6 +331,8 @@ export async function calculerDeclarationDuMois(
     })),
     reportPrecedent,
     codeTVA: codeTVADuMatricule(matricule),
+    prorata: Number.isFinite(Number(prorata)) ? Number(prorata) : null,
+    autresLignes: (courante?.autresLignes ?? []).map((l) => ({ libelle: l.libelle, montant: l.montant })),
   });
 
   return { declaration, reportPrecedent };
@@ -358,6 +399,7 @@ export async function cloturerDeclaration(formData: FormData) {
       tvaAPayer: declaration.tvaAPayer,
       tvaAReporter: declaration.tvaAReporter,
       montantAPayer: declaration.montantAPayer,
+      autres: declaration.autres ?? [],
       emetteur: session.user?.name ?? undefined,
     },
     gabarit: (donnees, ref) =>

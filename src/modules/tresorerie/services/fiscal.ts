@@ -223,6 +223,15 @@ export function netAPayerFacture(f: {
   return arrondirMillime(ht + tvaDe(ht, f.tauxTVA) + (f.timbreFiscal ?? TIMBRE_FISCAL_DT));
 }
 
+/** Lignes versées avec la déclaration : retenues sur salaires, FOPROLOS… */
+export const LIBELLES_AUTRES_LIGNES = [
+  "Retenue à la source sur salaires (IRPP)",
+  "Contribution sociale de solidarité (salaires)",
+  "FOPROLOS (1 % des salaires bruts)",
+  "Taxe de formation professionnelle (TFP)",
+  "Autre",
+] as const;
+
 export type TotauxCote = {
   totalHT: number;
   totalTVA: number;
@@ -322,7 +331,10 @@ export type Declaration = {
   tvaAPayer: number;
   /** Crédit à reporter sur le mois suivant (valeur négative ou nulle). */
   tvaAReporter: number;
-  /** Total effectivement dû au Trésor : TVA + timbres + retenues. */
+  /** Retenues sur salaires, FOPROLOS… versées avec la déclaration. */
+  autres?: { libelle: string; montant: number }[];
+  totalAutres?: number;
+  /** Total effectivement dû au Trésor : TVA + timbres + retenues + autres lignes. */
   montantAPayer: number;
   /** Points à vérifier avant de clôturer (non bloquants). */
   alertes: string[];
@@ -342,15 +354,27 @@ export function calculerDeclaration(entrees: {
   reportPrecedent?: number;
   /** Code TVA de la structure (matricule fiscal). N : aucune TVA déductible. */
   codeTVA?: CodeTVA | null;
+  /** Assujetti partiel (P) : part déductible de la TVA, en % (prorata). */
+  prorata?: number | null;
+  /** Retenues sur salaires, FOPROLOS… versées avec la déclaration. */
+  autresLignes?: { libelle: string; montant: number }[];
 }): Declaration {
   const emises = totaliserEmises(entrees.facturesEmises);
   const nonAssujetti = entrees.codeTVA === "N";
   // Un non-assujetti ne récupère aucune TVA : elle reste une charge.
   const recuesBrutes = totaliserRecues(entrees.facturesRecues);
-  const recues = nonAssujetti ? { ...recuesBrutes, totalTVA: 0 } : recuesBrutes;
+  // Assujetti partiel : la TVA déductible est réduite au prorata.
+  const coefficient =
+    nonAssujetti ? 0 : entrees.codeTVA === "P" && entrees.prorata != null ? Math.min(100, Math.max(0, entrees.prorata)) / 100 : 1;
+  const recues = { ...recuesBrutes, totalTVA: arrondirMillime(recuesBrutes.totalTVA * coefficient) };
   const agiosBruts = totaliserAgios(entrees.agios ?? []);
-  const agios = nonAssujetti ? { ...agiosBruts, totalTVA: 0 } : agiosBruts;
-  const alertes = alertesDeclaration(entrees.facturesRecues, emises.totalTVA, entrees.codeTVA ?? null);
+  const agios = { ...agiosBruts, totalTVA: arrondirMillime(agiosBruts.totalTVA * coefficient) };
+  const autres = (entrees.autresLignes ?? []).map((l) => ({ libelle: l.libelle, montant: arrondirMillime(l.montant) }));
+  const totalAutres = arrondirMillime(autres.reduce((s, l) => s + l.montant, 0));
+  const alertes = alertesDeclaration(entrees.facturesRecues, emises.totalTVA, entrees.codeTVA ?? null).filter(
+    // Le prorata saisi : plus besoin de le rappeler.
+    (a) => !(entrees.codeTVA === "P" && entrees.prorata != null && /prorata/.test(a))
+  );
   const reportPrecedent = arrondirMillime(entrees.reportPrecedent ?? 0);
 
   const soldeTVA = arrondirMillime(
@@ -376,8 +400,10 @@ export function calculerDeclaration(entrees: {
     tvaAReporter,
     // Le timbre est dû sur les factures émises ; la retenue opérée sur les
     // fournisseurs est reversée par la JE, elle s'ajoute donc au versement.
+    autres,
+    totalAutres,
     montantAPayer: arrondirMillime(
-      tvaAPayer + emises.totalTimbres + recues.totalRAS
+      tvaAPayer + emises.totalTimbres + recues.totalRAS + totalAutres
     ),
     alertes,
   };

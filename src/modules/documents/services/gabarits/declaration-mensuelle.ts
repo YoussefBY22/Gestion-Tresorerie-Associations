@@ -41,6 +41,8 @@ export type DonneesDeclarationMensuelle = {
   tvaAPayer: number;
   tvaAReporter: number;
   montantAPayer: number;
+  /** Retenues sur salaires, FOPROLOS… versées avec la déclaration. */
+  autres?: { libelle: string; montant: number }[];
   emetteur?: string;
   filigrane?: string;
 };
@@ -124,6 +126,7 @@ export function construireDeclarationMensuelle(
           { label: "TVA à payer", valeur: formaterMontantDT(d.tvaAPayer) },
           { label: "Timbres fiscaux", valeur: formaterMontantDT(d.emises.totalTimbres) },
           { label: "Retenue à la source", valeur: formaterMontantDT(d.recues.totalRAS) },
+          ...(d.autres ?? []).map((l) => ({ label: l.libelle, valeur: formaterMontantDT(l.montant) })),
           {
             label: "Montant total à verser",
             valeur: formaterMontantDT(d.montantAPayer),

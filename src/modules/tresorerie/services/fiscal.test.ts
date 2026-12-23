@@ -342,3 +342,32 @@ describe("TVA lue sur une facture reçue (plusieurs taux, partie exonérée)", (
     expect(d.recues.totalTVA).toBe(22.325);
   });
 });
+
+describe("salaires, FOPROLOS et prorata", () => {
+  it("ajoute les autres lignes au montant à verser", () => {
+    const d = calculerDeclaration({
+      facturesEmises: [{ montantHT: 1000, tauxTVA: 19 }],
+      facturesRecues: [],
+      autresLignes: [
+        { libelle: "Retenue à la source sur salaires (IRPP)", montant: 120.5 },
+        { libelle: "FOPROLOS (1 % des salaires bruts)", montant: 25 },
+      ],
+    });
+    // TVA 190 + timbre 1 + salaires 145,500
+    expect(d.totalAutres).toBe(145.5);
+    expect(d.montantAPayer).toBe(336.5);
+  });
+
+  it("assujetti partiel : la TVA déductible est réduite au prorata saisi", () => {
+    const d = calculerDeclaration({
+      facturesEmises: [{ montantHT: 1000, tauxTVA: 19 }],
+      facturesRecues: [{ montantHT: 500, tauxTVA: 19, montantTTC: 596 }],
+      agios: [{ montantHT: 10 }],
+      codeTVA: "P",
+      prorata: 60,
+    });
+    expect(d.recues.totalTVA).toBe(57); // 95 × 60 %
+    expect(d.agios.totalTVA).toBe(1.14); // 1,9 × 60 %
+    expect(d.alertes.some((a) => /prorata/.test(a))).toBe(false);
+  });
+});

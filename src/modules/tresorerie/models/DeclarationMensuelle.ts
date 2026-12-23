@@ -40,6 +40,15 @@ const DeclarationMensuelleSchema = new Schema(
       index: true,
     },
     agios: { type: [LigneAgiosSchema], default: [] },
+    /**
+     * Autres lignes du mois, versées avec la déclaration : retenues sur
+     * salaires, FOPROLOS (1 % des salaires bruts), TFP, contribution sociale
+     * de solidarité… — pour les associations qui emploient.
+     */
+    autresLignes: {
+      type: [{ libelle: { type: String, required: true, trim: true }, montant: { type: Number, required: true, min: 0 } }],
+      default: [],
+    },
     /** Instantané du calcul au moment de la clôture. */
     resultat: { type: Schema.Types.Mixed },
     clotureeLe: { type: Date },

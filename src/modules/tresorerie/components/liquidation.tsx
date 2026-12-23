@@ -126,6 +126,9 @@ export function Liquidation({ declaration: d }: { declaration: Declaration }) {
             label="Retenue à la source opérée"
             montant={d.recues.totalRAS}
           />
+          {(d.autres ?? []).map((l, i) => (
+            <Ligne key={i} label={l.libelle} montant={l.montant} />
+          ))}
         </div>
         {aReporter ? (
           <p className="mt-2 border-t border-border pt-2 text-xs text-muted-foreground">

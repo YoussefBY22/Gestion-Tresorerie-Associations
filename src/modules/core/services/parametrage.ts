@@ -78,6 +78,15 @@ const PARAMETRES_METIER: DefinitionParametre[] = [
     defaut: "",
   },
   {
+    cle: "general.prorataTVA",
+    libelle: "Prorata de déduction de TVA (%)",
+    description:
+      "Assujetti partiel (code TVA « P » du matricule) : part de la TVA déductible, d'après le chiffre d'affaires taxable de l'an passé. 100 sinon.",
+    type: "NOMBRE",
+    categorie: "GENERAL",
+    defaut: 100,
+  },
+  {
     cle: "general.emailContact",
     libelle: "E-mail de contact",
     type: "TEXTE",

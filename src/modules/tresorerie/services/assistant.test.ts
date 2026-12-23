@@ -73,6 +73,9 @@ describe("intentions", () => {
     expect(chercherAide("how do I reconcile my bank statement")?.lien).toBe("/tresorerie/caisse");
     expect(chercherAide("xyzzy")).toBeNull();
     expect(chercherAide("comment faire un rapport trimestriel ?")?.lien).toBe("/tresorerie/caisse");
+    expect(chercherAide("Comment déclarer le FOPROLOS ?")?.question).toBe("Comment déclarer les salaires et le FOPROLOS ?");
+    expect(chercherAide("j'ai que le TTC de la facture, comment faire ?")?.question).toBe("Comment saisir une facture reçue dont je n'ai que le TTC ?");
+    expect(chercherAide("c'est quoi le prorata ?")?.lien).toBe("/admin/parametrage");
     expect(chercherAide("comment modifier le rapport dans word")?.lien).toBe("/documents");
     expect(chercherAide("comment déposer un rapport déjà rédigé")?.question).toBe("Comment déposer un rapport déjà rédigé ?");
   });

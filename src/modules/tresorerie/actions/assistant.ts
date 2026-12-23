@@ -140,6 +140,7 @@ export async function repondreAssistant(question: string): Promise<ReponseAssist
           ...(d.tvaAReporter ? [{ libelle: t("Crédit de TVA reporté", "VAT credit carried forward"), valeur: dt(-d.tvaAReporter) }] : []),
           { libelle: t("Droit de timbre", "Stamp duty"), valeur: dt(d.emises.totalTimbres) },
           { libelle: t("Retenues à la source", "Withholding tax"), valeur: dt(d.recues.totalRAS) },
+          ...(d.autres ?? []).map((l) => ({ libelle: l.libelle, valeur: dt(l.montant) })),
         ],
         lien: { libelle: t("Déclarations", "Tax returns"), href: `/tresorerie/declaration?mois=${intention.mois}` },
         langue: lg,

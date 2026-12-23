@@ -23,8 +23,10 @@ import {
 import {
   ajouterAgios,
   calculerDeclarationDuMois,
+  ajouterLigneDeclaration,
   cloturerDeclaration,
   enregistrerFactureFournisseur,
+  retirerLigneDeclaration,
   rouvrirDeclaration,
   supprimerFactureFournisseur,
 } from "@/modules/tresorerie/actions/fiscal";
@@ -43,6 +45,8 @@ import { certificatsDesFactures } from "@/modules/tresorerie/actions/certificats
 import { verifierCertificat } from "@/modules/tresorerie/services/certificat-ras";
 import { PageHeader } from "@/components/ui/page-header";
 import { FormulaireDepot } from "@/modules/tresorerie/components/formulaire-depot";
+import { CalculHT } from "@/modules/tresorerie/components/calcul-ht";
+import { LIBELLES_AUTRES_LIGNES } from "@/modules/tresorerie/services/fiscal";
 import { LecteurFacture } from "@/modules/tresorerie/components/lecteur-facture";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -85,6 +89,7 @@ export default async function DeclarationPage({
   let preuveRef: string | undefined;
   let aQuittance = false;
   let agios: { id: string; libelle?: string; montantHT: number }[] = [];
+  let autresLignes: { id: string; libelle: string; montant: number }[] = [];
   let factures: {
     id: string;
     reference: string;
@@ -144,6 +149,7 @@ export default async function DeclarationPage({
       documentId = enBase?.document ? String(enBase.document) : null;
       preuveRef = enBase?.preuveRef ?? undefined;
       aQuittance = Boolean(enBase?.quittanceFichierId);
+      autresLignes = (enBase?.autresLignes ?? []).map((l) => ({ id: String(l._id), libelle: l.libelle, montant: l.montant }));
       agios = (enBase?.agios ?? []).map((a) => ({
         id: String(a._id),
         libelle: a.libelle ?? undefined,
@@ -420,6 +426,7 @@ export default async function DeclarationPage({
                           />
                         </label>
                       </div>
+                      <CalculHT />
                       <label
                         className="block text-sm"
                         title="À remplir seulement si la TVA de la facture n'est pas HT × taux : plusieurs taux, ou une partie exonérée (titres-cadeaux, débours…). Elle remplace alors le calcul."
@@ -535,6 +542,47 @@ export default async function DeclarationPage({
                       <Button size="sm" type="submit" variant="outline">
                         Ajouter
                       </Button>
+                    </form>
+                  ) : null}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle title="Pour une association qui emploie : retenues sur salaires, FOPROLOS (1 % des salaires bruts), TFP… versés avec la déclaration.">
+                    Salaires et autres lignes ({autresLignes.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {autresLignes.length ? (
+                    <ul className="divide-y divide-border text-sm">
+                      {autresLignes.map((l) => (
+                        <li key={l.id} className="flex items-center justify-between gap-3 py-2">
+                          <span className="min-w-0 flex-1">{l.libelle}</span>
+                          <span className="whitespace-nowrap tabular-nums">{dt(l.montant)}</span>
+                          {peutEcrire && !close ? (
+                            <form action={retirerLigneDeclaration}>
+                              <input type="hidden" name="mois" value={mois} />
+                              <input type="hidden" name="ligneId" value={l.id} />
+                              <button type="submit" className="text-xs text-muted-foreground hover:text-danger">Retirer</button>
+                            </form>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Aucune : l&apos;association n&apos;a pas de salarié ce mois-ci.</p>
+                  )}
+                  {peutEcrire && !close ? (
+                    <form action={ajouterLigneDeclaration} className="flex flex-wrap gap-2">
+                      <input type="hidden" name="mois" value={mois} />
+                      <select name="libelle" aria-label="Nature" className={`min-w-0 flex-1 ${CHAMP}`}>
+                        {LIBELLES_AUTRES_LIGNES.map((l) => (
+                          <option key={l}>{l}</option>
+                        ))}
+                      </select>
+                      <Input name="montant" type="number" step="0.001" min={0.001} required placeholder="Montant" aria-label="Montant" className="w-32" />
+                      <Button type="submit" variant="outline">Ajouter</Button>
                     </form>
                   ) : null}
                 </CardContent>
