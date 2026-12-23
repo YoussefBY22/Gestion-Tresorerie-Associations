@@ -25,7 +25,7 @@ jobs:
       AUTH_SECRET: "ci-secret-not-used-in-production"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Même version que le poste de développement (Node 24, npm 11) : le
       # fichier de verrouillage est produit par cette version de npm.
