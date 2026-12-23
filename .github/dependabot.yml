@@ -14,6 +14,12 @@ updates:
         update-types: ["minor", "patch"]
     commit-message:
       prefix: "chore"
+    # Versions majeures (TypeScript 7, ESLint 10…) : rupture de compatibilité
+    # avec Next ; elles se font à la main, quand Next les prend en charge. Les
+    # correctifs de sécurité, eux, passent toujours (alertes Dependabot).
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
