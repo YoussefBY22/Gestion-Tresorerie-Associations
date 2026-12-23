@@ -456,6 +456,9 @@ Elles ne sont pas décoratives : chacune vient d'un problème rencontré.
 - **Facture électronique (TTN « El Fatoora »)** : obligatoire depuis 2026 pour
   les prestataires de services assujettis à la TVA ; export TEIF puis signature
   et dépôt — voir [l'étude de faisabilité](docs/etude-facture-electronique.md).
+- **Ouverture à plusieurs associations** (hébergement, super administrateur,
+  réclamations, abonnements Flouci ou virement, INPDP, prix) — voir
+  [l'étude](docs/etude-saas.md).
 - **Taux et seuils fiscaux.** Ils sont corrects pour la Tunisie au moment de
   l'écriture et paramétrables, mais ce sont des valeurs de droit : à
   reverifier à chaque loi de finances.
