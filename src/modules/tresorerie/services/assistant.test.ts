@@ -66,6 +66,9 @@ describe("intentions", () => {
     expect(t("Combien d'adhérents ont payé leur cotisation ?")).toEqual({ type: "cotisations" });
     expect(t("Clinique Les Oliviers")).toEqual({ type: "client", nom: "Clinique Les Oliviers" });
     expect(t("Combien de dons avons-nous reçus ?")).toEqual({ type: "dons" });
+    expect(t("Quel est notre chiffre d'affaires ?")).toEqual({ type: "chiffre-affaires" });
+    expect(t("Qui est notre plus gros client ?")).toEqual({ type: "chiffre-affaires" });
+    expect(t("Who are our biggest clients?")).toEqual({ type: "chiffre-affaires" });
     expect(t("Quels chèques sont en circulation ?")).toEqual({ type: "cheques" });
     expect(t("Quelle est la prochaine échéance fiscale ?")).toEqual({ type: "echeances" });
     expect(t("Quelles sont les dernières opérations ?")).toEqual({ type: "dernieres-operations" });

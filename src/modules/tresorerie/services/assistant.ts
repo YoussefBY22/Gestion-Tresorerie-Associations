@@ -23,6 +23,7 @@ export type Intention =
   | { type: "declaration"; mois: string }
   | { type: "cotisations" }
   | { type: "dons" }
+  | { type: "chiffre-affaires" }
   | { type: "cheques" }
   | { type: "echeances" }
   | { type: "dernieres-operations" }
@@ -243,6 +244,7 @@ export function comprendre(question: string, c: ContexteAssistant, precedente?: 
   }
   if (A(/\b(dernieres? operations?|dernieres? (transactions?|mouvements?|ecritures?)|last (transactions?|operations?)|recent transactions?)\b/, q)) return { type: "dernieres-operations" };
   if (A(/\b(dons?|donateurs?|donations?|legs|donors?)\b/, q)) return { type: "dons" };
+  if (A(/\b(chiffre d affaires|\bca\b|plus gros clients?|meilleurs? clients?|principaux clients|turnover|top clients?|biggest clients?|sales)\b/, q)) return { type: "chiffre-affaires" };
   if (A(/\b(cheques?|dettes?|checks?|debts?)\b/, q)) return { type: "cheques" };
   if (A(/\b(echeances?|echeancier|deadline|due dates?|a cloturer|prochaine declaration|date limite|calendrier fiscal)\b/, q)) return { type: "echeances" };
   if (A(/\b(impayee?s?|non payee?s?|a encaisser|en retard|qui nous doit|creances?|unpaid|overdue|outstanding|owe)\b/, q)) return { type: "impayees" };

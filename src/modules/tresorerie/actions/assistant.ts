@@ -226,6 +226,29 @@ export async function repondreAssistant(question: string, precedente?: Suite | n
         langue: lg,
       };
     }
+    case "chiffre-affaires": {
+      // Facturé HT sur l'exercice, avoirs déduits, et les plus gros clients.
+      const factures = await FactureModel.find({ mandat: mandat._id }).select("montantHT projet").lean();
+      const avoirsCA = await AvoirModel.find({ facture: { $in: factures.map((f) => f._id) } }).select("facture montantHT").lean();
+      const creditCA = new Map<string, number>();
+      for (const a of avoirsCA) creditCA.set(String(a.facture), (creditCA.get(String(a.facture)) ?? 0) + a.montantHT);
+      const projetParId = new Map(projets.map((p) => [String(p._id), p]));
+      const parClient = new Map<string, number>();
+      let total = 0;
+      for (const f of factures) {
+        const ht = Math.max(0, f.montantHT - (creditCA.get(String(f._id)) ?? 0));
+        total += ht;
+        const p = projetParId.get(String(f.projet));
+        const nom = (p && nomClient.get(String(p.client))) || p?.nom || t("Autre", "Other");
+        parClient.set(nom, (parClient.get(nom) ?? 0) + ht);
+      }
+      return {
+        texte: t(`Chiffre d'affaires facturé de l'exercice : ${dt(total)} HT (avoirs déduits).`, `Revenue invoiced this year: ${dt(total)} excl. VAT (credit notes deducted).`),
+        lignes: [...parClient.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([libelle, v]) => ({ libelle, valeur: dt(v) })),
+        lien: { libelle: t("Factures", "Invoices"), href: "/tresorerie/factures" },
+        langue: lg,
+      };
+    }
     case "cheques": {
       const encours = await ChequeOuDetteModel.find({ mandat: mandat._id, statut: "EN_COURS" }).select("type tiers montant dateEcheance").sort({ dateEcheance: 1 }).lean();
       return {
