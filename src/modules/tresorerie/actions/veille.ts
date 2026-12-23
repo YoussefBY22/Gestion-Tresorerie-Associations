@@ -5,6 +5,7 @@ import { z } from "zod";
 import { connectDb } from "@/lib/db";
 import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
+import { notifier } from "@/modules/core/services/notifications";
 import { VeilleArticleModel } from "@/modules/tresorerie/models";
 import { SEUIL_PERTINENCE, lireFlux, pertinence, resumeExtractif } from "@/modules/tresorerie/services/veille";
 
@@ -75,6 +76,18 @@ export async function actualiserVeille(force = false): Promise<{ nouveaux: numbe
   }
   if (nouveaux > 0) {
     await journaliser(session, { action: "veille.actualiser", entite: "VeilleArticle", details: `${nouveaux} nouveauté(s)` });
+    // La cloche prévient le trésorier et l'administrateur ; une seule
+    // notification par jour (clé d'idempotence).
+    await notifier(
+      { roles: ["TRESORIER", "ADMIN"] },
+      {
+        titre: `${nouveaux} nouveauté${nouveaux > 1 ? "s" : ""} juridique${nouveaux > 1 ? "s" : ""}`,
+        message: "Des articles sur la fiscalité ou les associations ont été repérés : à lire dans la veille juridique.",
+        lien: "/tresorerie/veille",
+        type: "info",
+        cle: `veille-${new Date().toISOString().slice(0, 10)}`,
+      }
+    ).catch(() => 0);
   }
   revalidatePath("/tresorerie/veille");
   return { nouveaux, erreurs };
