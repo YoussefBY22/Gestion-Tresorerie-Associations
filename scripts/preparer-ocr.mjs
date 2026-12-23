@@ -17,3 +17,12 @@ for (const f of readdirSync("node_modules/tesseract.js-core").filter((f) => f.en
 }
 copier("node_modules/@tesseract.js-data/fra/4.0.0_best_int/fra.traineddata.gz", "fra.traineddata.gz");
 console.log("ocr : fichiers prêts dans", dest);
+
+// Lecture des PDF (relevés bancaires) : le travailleur de pdf.js, servi par
+// l'application elle-même.
+const destPdf = "public/pdfjs";
+mkdirSync(destPdf, { recursive: true });
+if (existsSync("node_modules/pdfjs-dist/build/pdf.worker.min.mjs")) {
+  copyFileSync("node_modules/pdfjs-dist/build/pdf.worker.min.mjs", join(destPdf, "pdf.worker.min.mjs"));
+  console.log("pdf : travailleur prêt dans", destPdf);
+} else console.warn("pdf : pdfjs-dist introuvable");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Check, RotateCcw, ScanLine } from "lucide-react";
+import { Camera, Check, ImagePlus, RotateCcw, ScanLine } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
 import {
   filtreCouleur,
@@ -59,6 +59,7 @@ export function ScannerPiece({
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const champ = useRef<HTMLInputElement>(null);
+  const champGalerie = useRef<HTMLInputElement>(null);
 
   function reinitialiser() {
     setPhoto(null);
@@ -158,6 +159,8 @@ export function ScannerPiece({
         }}
         titre="Scanner une pièce"
       >
+        {/* Deux champs : l'appareil photo (capture) et la galerie. Sur téléphone,
+            « capture » ouvre directement la caméra, sans accès aux photos. */}
         <input
           ref={champ}
           type="file"
@@ -170,16 +173,34 @@ export function ScannerPiece({
             if (f) void charger(f);
           }}
         />
+        <input
+          ref={champGalerie}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void charger(f);
+          }}
+        />
         {!photo ? (
           <div className="space-y-3">
             <button
               type="button"
               onClick={() => champ.current?.click()}
-              className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border px-4 py-10 text-sm text-muted-foreground transition-colors hover:bg-muted/50"
+              className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border px-4 py-8 text-sm text-muted-foreground transition-colors hover:bg-muted/50"
             >
               <Camera size={28} aria-hidden />
-              <span className="font-medium text-foreground">Prendre une photo ou choisir une image</span>
+              <span className="font-medium text-foreground">Prendre une photo</span>
               <span className="text-xs">Posez le papier à plat, bien éclairé, sur un fond contrasté</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => champGalerie.current?.click()}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium transition-colors hover:bg-muted/50"
+            >
+              <ImagePlus size={18} aria-hidden /> Choisir dans la galerie
             </button>
           </div>
         ) : etape === "coins" ? (

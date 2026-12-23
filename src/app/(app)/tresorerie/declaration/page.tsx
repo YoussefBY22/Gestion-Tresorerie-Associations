@@ -420,6 +420,13 @@ export default async function DeclarationPage({
                           />
                         </label>
                       </div>
+                      <label
+                        className="block text-sm"
+                        title="À remplir seulement si la TVA de la facture n'est pas HT × taux : plusieurs taux, ou une partie exonérée (titres-cadeaux, débours…). Elle remplace alors le calcul."
+                      >
+                        TVA de la facture <span className="text-muted-foreground">(si plusieurs taux)</span>
+                        <Input name="montantTVA" type="number" step="0.001" min={0} className="mt-1" placeholder="Calculée sinon" />
+                      </label>
                       <div className="flex gap-2">
                         <label className="flex-1 text-sm">
                           Timbre

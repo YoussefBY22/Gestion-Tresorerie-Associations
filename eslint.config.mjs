@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Fichiers de lecture de documents copiés par `npm install` (minifiés).
     "public/ocr/**",
+    "public/pdfjs/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

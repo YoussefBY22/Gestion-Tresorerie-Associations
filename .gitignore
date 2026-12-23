@@ -52,3 +52,7 @@ CLAUDE.md
 
 # Lecture de documents : copiés par `npm install` (scripts/preparer-ocr.mjs)
 /public/ocr
+/public/pdfjs
+
+# Cache des données de langue de tesseract (lancé hors navigateur)
+*.traineddata

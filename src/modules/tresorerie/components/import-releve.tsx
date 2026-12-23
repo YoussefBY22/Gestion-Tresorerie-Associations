@@ -9,6 +9,7 @@ import {
   type LigneReleve,
   type OperationBanque,
 } from "@/modules/tresorerie/services/rapprochement";
+import { lireReleveMisEnPage } from "@/modules/tresorerie/services/releve-mise-en-page";
 import { Button } from "@/components/ui/button";
 import { dt } from "@/lib/montants";
 
@@ -30,18 +31,47 @@ export function ImportReleve({
   const [erreur, setErreur] = useState<string | null>(null);
   const [ajoutees, setAjoutees] = useState<Set<number>>(new Set());
   const [choix, setChoix] = useState<Record<number, string>>({});
+  const [etape, setEtape] = useState<string | null>(null);
+  /** Contrôle des soldes du relevé : écart en DT, null si non vérifiable. */
+  const [controle, setControle] = useState<number | null>(null);
+
+  /** CSV, PDF (texte ou scanné) ou photo : tout est lu sur l'appareil. */
+  async function lireFichier(fichier: File): Promise<{ lignes: LigneReleve[]; ecart: number | null }> {
+    const nom = fichier.name.toLowerCase();
+    if (fichier.type === "text/csv" || nom.endsWith(".csv") || nom.endsWith(".txt")) {
+      return { lignes: lireReleveCsv(await fichier.text()), ecart: null };
+    }
+    const { motsDuPdf, motsParOcr } = await import("@/modules/tresorerie/services/extraction-releve");
+    const pages =
+      fichier.type === "application/pdf" || nom.endsWith(".pdf")
+        ? await motsDuPdf(await fichier.arrayBuffer(), setEtape)
+        : [await motsParOcr(fichier, setEtape)];
+    const lu = lireReleveMisEnPage(pages);
+    if (!lu.enTete) {
+      throw new Error("Colonnes Débit et Crédit introuvables : la photo doit montrer l'en-tête du tableau, bien à plat.");
+    }
+    return { lignes: lu.lignes, ecart: lu.ecart };
+  }
 
   async function lire(fichier: File) {
     setErreur(null);
     setAjoutees(new Set());
-    const texte = await fichier.text();
-    const releve = lireReleveCsv(texte);
-    if (releve.length === 0) {
-      setResultat(null);
-      setErreur("Aucune opération lisible : vérifiez qu'il s'agit bien du relevé exporté en CSV.");
-      return;
+    setResultat(null);
+    setControle(null);
+    setEtape("Lecture du relevé");
+    try {
+      const { lignes: releve, ecart } = await lireFichier(fichier);
+      setControle(ecart);
+      if (releve.length === 0) {
+        setErreur("Aucune opération lisible dans ce relevé.");
+        return;
+      }
+      setResultat(rapprocher(releve, operations));
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : String(err));
+    } finally {
+      setEtape(null);
     }
-    setResultat(rapprocher(releve, operations));
   }
 
   async function ajouter(ligne: LigneReleve, i: number) {
@@ -67,11 +97,12 @@ export function ImportReleve({
     <div className="space-y-4">
       <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground hover:bg-muted/50">
         <FileUp size={22} aria-hidden />
-        <span className="font-medium text-foreground">Choisir le relevé (CSV)</span>
-        <span className="text-xs">Exporté depuis l&apos;espace en ligne de la banque</span>
+        <span className="font-medium text-foreground">Choisir le relevé</span>
+        <span className="text-xs">PDF, photo ou CSV — lu sur l&apos;appareil</span>
         <input
           type="file"
-          accept=".csv,text/csv,text/plain"
+          accept=".pdf,application/pdf,image/*,.csv,text/csv,text/plain"
+          disabled={etape !== null}
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -81,9 +112,29 @@ export function ImportReleve({
         />
       </label>
 
+      {etape ? (
+        <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="size-3 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground" aria-hidden />
+          {etape}…
+        </p>
+      ) : null}
+
       {erreur ? (
         <p role="alert" className="rounded-md border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">
           {erreur}
+        </p>
+      ) : null}
+
+      {resultat && controle !== null ? (
+        <p
+          role="status"
+          className={`rounded-md border px-3 py-2 text-xs ${
+            Math.abs(controle) < 0.0005 ? "border-success/40 bg-success/5 text-success" : "border-warning/40 bg-warning/5 text-warning"
+          }`}
+        >
+          {Math.abs(controle) < 0.0005
+            ? "Soldes vérifiés : solde initial + opérations = solde final du relevé."
+            : `Écart de ${dt(Math.abs(controle))} avec le solde final du relevé : un montant a pu être mal lu, vérifiez les lignes.`}
         </p>
       ) : null}
 
@@ -113,6 +164,14 @@ export function ImportReleve({
                       <span className="min-w-0 flex-1 truncate" title={l.libelle}>
                         {l.libelle}
                       </span>
+                      {l.incertain ? (
+                        <span
+                          className="whitespace-nowrap rounded bg-warning/10 px-1.5 text-[11px] text-warning"
+                          title="Un chiffre de ce montant était peu lisible sur la photo : comparez avec le relevé."
+                        >
+                          à vérifier
+                        </span>
+                      ) : null}
                       <span className={`whitespace-nowrap font-medium tabular-nums ${l.montant > 0 ? "text-success" : "text-danger"}`}>
                         {l.montant > 0 ? "+" : "\u2212"}
                         {dt(Math.abs(l.montant))}

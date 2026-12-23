@@ -30,7 +30,9 @@ export function LecteurFacture() {
           if (m.status === "recognizing text") setEtat({ etape: "lecture", progression: m.progress });
         },
       });
-      const { data } = await worker.recognize(jpeg);
+      // Agrandie et contrastée avant lecture (petite photo, papier teinté).
+      const { preparerImage } = await import("@/modules/tresorerie/services/extraction-releve");
+      const { data } = await worker.recognize(await preparerImage(jpeg));
       await worker.terminate();
       const lue = analyserFacture(data.text);
       remplir(lue);
@@ -55,6 +57,12 @@ export function LecteurFacture() {
     poser("montantHT", lue.montantHT);
     poser("tauxTVA", lue.tauxTVA);
     poser("timbreFiscal", lue.timbreFiscal);
+    // TVA lue qui n'est pas HT × taux (plusieurs taux, partie exonérée) :
+    // elle est reprise telle quelle, le calcul la ferait fausse.
+    if (lue.tva !== undefined && lue.montantHT !== undefined) {
+      const calculee = (lue.montantHT * (lue.tauxTVA ?? 19)) / 100;
+      if (Math.abs(calculee - lue.tva) > 0.01) poser("montantTVA", lue.tva);
+    }
   }
 
   const trouves = etat?.lue
@@ -64,7 +72,8 @@ export function LecteurFacture() {
           ["reference", "n°"],
           ["date", "date"],
           ["montantHT", "HT"],
-          ["tauxTVA", "TVA"],
+          ["tauxTVA", "taux"],
+          ["tva", "TVA"],
           ["timbreFiscal", "timbre"],
         ] as [keyof FactureLue, string][]
       ).filter(([k]) => etat.lue?.[k] !== undefined)

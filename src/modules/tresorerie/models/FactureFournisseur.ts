@@ -41,6 +41,12 @@ const FactureFournisseurSchema = new Schema(
 
     montantHT: { type: Number, required: true, min: 0 },
     tauxTVA: { type: Number, default: TAUX_TVA_DEFAUT, min: 0 },
+    /**
+     * TVA lue sur la facture, quand elle n'est pas HT × taux : plusieurs taux,
+     * ou une partie exonérée (ex. titres-cadeaux non soumis + service à 19 %).
+     * Prime sur le taux dans la déclaration.
+     */
+    montantTVA: { type: Number, min: 0 },
     timbreFiscal: { type: Number, default: TIMBRE_FISCAL_DT, min: 0 },
     autresTaxes: { type: Number, default: 0, min: 0 },
     /** Faux quand la TVA payée n'ouvre pas droit à déduction. */

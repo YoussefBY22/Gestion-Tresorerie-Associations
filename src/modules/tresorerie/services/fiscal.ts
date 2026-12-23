@@ -187,6 +187,8 @@ export type FactureRecuePourDeclaration = {
   autresTaxes?: number;
   /** Une TVA non récupérable ne vient pas en déduction. */
   tvaDeductible?: boolean;
+  /** TVA lue sur la facture (plusieurs taux, partie exonérée) : prime sur le taux. */
+  montantTVA?: number | null;
   montantTTC: number;
   typePrestataire?: string | null;
 };
@@ -261,7 +263,7 @@ export function totaliserRecues(
     totalHT += f.montantHT;
     // Une TVA non récupérable est bien payée au fournisseur mais ne vient pas
     // en déduction de la TVA collectée.
-    if (f.tvaDeductible !== false) totalTVA += tvaDe(f.montantHT, f.tauxTVA);
+    if (f.tvaDeductible !== false) totalTVA += f.montantTVA ?? tvaDe(f.montantHT, f.tauxTVA);
     totalTimbres += f.timbreFiscal ?? TIMBRE_FISCAL_DT;
     totalTTC += f.montantTTC;
     totalRAS += montantRAS(f);

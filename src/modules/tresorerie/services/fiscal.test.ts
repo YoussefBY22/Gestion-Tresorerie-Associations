@@ -331,3 +331,14 @@ describe("net à payer d'une facture émise", () => {
     expect(netAPayerFacture({ montantHT: 20001000, tauxTVA: 19, timbreFiscal: 1, avoirsHT: 20001000 })).toBe(0);
   });
 });
+
+describe("TVA lue sur une facture reçue (plusieurs taux, partie exonérée)", () => {
+  it("prime sur HT × taux : titres-cadeaux exonérés + service à 19 %", () => {
+    // 2 350 de titres (non soumis) + 117,500 de service : TVA 22,325, pas 468,825.
+    const d = calculerDeclaration({
+      facturesEmises: [],
+      facturesRecues: [{ montantHT: 2467.5, tauxTVA: 19, montantTVA: 22.325, montantTTC: 2490.825 }],
+    });
+    expect(d.recues.totalTVA).toBe(22.325);
+  });
+});

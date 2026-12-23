@@ -8,7 +8,13 @@
  * banque — même montant, même sens, date à quelques jours près.
  */
 
-export type LigneReleve = { date: string; libelle: string; montant: number };
+export type LigneReleve = {
+  date: string;
+  libelle: string;
+  montant: number;
+  /** Montant lu sur une photo avec un chiffre douteux : à vérifier. */
+  incertain?: boolean;
+};
 export type OperationBanque = { id: string; date: string; montant: number; entree: boolean; tiers: string };
 
 const sansAccent = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -111,7 +117,8 @@ export function rapprocher(releve: LigneReleve[], operations: OperationBanque[],
         (o) =>
           libres.has(o.id) &&
           o.entree === entree &&
-          Math.abs(o.montant - Math.abs(ligne.montant)) < 0.0005 &&
+          // Au millime ; un montant lu « à vérifier » (photo) admet 1 centime.
+          Math.abs(o.montant - Math.abs(ligne.montant)) < (ligne.incertain ? 0.0105 : 0.0005) &&
           Math.abs(new Date(o.date).getTime() - t) <= toleranceJours * JOUR
       )
       .sort((a, b) => Math.abs(new Date(a.date).getTime() - t) - Math.abs(new Date(b.date).getTime() - t));

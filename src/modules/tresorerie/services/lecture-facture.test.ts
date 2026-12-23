@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyserFacture, lireDate, lireMatricule, lireMontant } from "./lecture-facture";
+import { analyserFacture, lireDate, lireMatricule, lireMontant, montantEnLettres } from "./lecture-facture";
 
 const FACTURE = `IMPRIMERIE DU LAC SARL
 Rue du Lac Biwa, Les Berges du Lac 1053 Tunis
@@ -55,5 +55,47 @@ describe("lecture d'une facture", () => {
 
   it("laisse vide ce qu'il ne reconnaît pas", () => {
     expect(analyserFacture("texte illisible").montantHT).toBeUndefined();
+  });
+});
+
+describe("facture réelle photographiée (titres-cadeaux, texte d'OCR)", () => {
+  // Texte tel que l'OCR le rend sur une photo de facture de titres-cadeaux :
+  // virgule perdue sur le net à payer, « DIX » lu « OIX », « TVA/ » collé.
+  const texte = `Factui
+Care NE C26/022846 \\
+Code chien 2205
+Référence 0 ter
+PASS CADEAU 235 40,000 1
+Contre valeur de l'émission("I. 2350,000
+Prestation de service. 117,800
+Total prestation de service 117,500
+TVAVPrestation de service 195 22,325 |
+Prestation de service TTC... cocega 139,825 |
+Timbre facal 1,000
+Net à payer..............- 2490825 DT
+Arrêtée la présente facture à la somme de:
+DEUX MILLE QUATRE CENT QUATRE VINGT OIX DINARS HUIT CENT VINGT CINQ MILLIMES`;
+
+  it("lit le total en lettres", () => {
+    expect(montantEnLettres(texte)).toBe(2490.825);
+    expect(montantEnLettres("à la somme de : mille deux cent trente quatre dinars")).toBe(1234);
+    expect(montantEnLettres("à la somme de : soixante-dix-sept dinars cinq cents millimes")).toBe(77.5);
+  });
+
+  it("recoupe le net à payer, garde la TVA lue et déduit le HT", () => {
+    const f = analyserFacture(texte);
+    expect(f.totalTTC).toBe(2490.825);
+    expect(f.tva).toBe(22.325);
+    expect(f.timbreFiscal).toBe(1);
+    expect(f.montantHT).toBe(2467.5);
+    expect(f.reference).toBe("C26/022846");
+  });
+
+  it("ne propose pas un fournisseur illisible", () => {
+    expect(analyserFacture("Focsrste_cmamns\nFacture N° 12").fournisseur).toBeUndefined();
+  });
+
+  it("lit une date en toutes lettres", () => {
+    expect(analyserFacture("Tunis, le 6 janvier 2026").date).toBe("2026-01-06");
   });
 });

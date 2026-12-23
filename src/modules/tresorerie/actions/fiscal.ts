@@ -32,6 +32,7 @@ import {
 } from "@/modules/tresorerie/services/budget-previsionnel";
 import {
   TAUX_TVA_DEFAUT,
+  arrondirMillime,
   codeTVADuMatricule,
   TIMBRE_FISCAL_DT,
   TYPES_PRESTATAIRE,
@@ -74,6 +75,7 @@ export async function enregistrerFactureFournisseur(formData: FormData) {
       description: z.string().max(300).optional(),
       montantHT: z.coerce.number().min(0),
       tauxTVA: z.coerce.number().min(0).max(100),
+      montantTVA: z.coerce.number().min(0).optional(),
       timbreFiscal: z.coerce.number().min(0),
       autresTaxes: z.coerce.number().min(0),
       tvaDeductible: z.boolean(),
@@ -89,6 +91,7 @@ export async function enregistrerFactureFournisseur(formData: FormData) {
       description: formData.get("description") || undefined,
       montantHT: formData.get("montantHT"),
       tauxTVA: formData.get("tauxTVA") || TAUX_TVA_DEFAUT,
+      montantTVA: formData.get("montantTVA") || undefined,
       timbreFiscal: formData.get("timbreFiscal") || TIMBRE_FISCAL_DT,
       autresTaxes: formData.get("autresTaxes") || 0,
       tvaDeductible: formData.get("tvaDeductible") !== "non",
@@ -107,9 +110,12 @@ export async function enregistrerFactureFournisseur(formData: FormData) {
       ? donnees.typePrestataire
       : null;
 
-  const montantTTC =
-    ttcDe(donnees.montantHT, donnees.tauxTVA, donnees.timbreFiscal) +
-    donnees.autresTaxes;
+  // TVA saisie (plusieurs taux, partie exonérée) ou HT × taux.
+  const montantTTC = arrondirMillime(
+    (donnees.montantTVA !== undefined
+      ? donnees.montantHT + donnees.montantTVA + donnees.timbreFiscal
+      : ttcDe(donnees.montantHT, donnees.tauxTVA, donnees.timbreFiscal)) + donnees.autresTaxes
+  );
 
   await FactureFournisseurModel.create({
     ...donnees,
@@ -276,6 +282,7 @@ export async function calculerDeclarationDuMois(
       tauxTVA: f.tauxTVA ?? TAUX_TVA_DEFAUT,
       timbreFiscal: f.timbreFiscal ?? TIMBRE_FISCAL_DT,
       tvaDeductible: f.tvaDeductible !== false,
+      montantTVA: f.montantTVA ?? null,
       montantTTC: f.montantTTC,
       typePrestataire: f.typePrestataire,
     })),
