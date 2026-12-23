@@ -13,24 +13,25 @@ import {
   engagementsParSection,
   totalEngage,
 } from "@/modules/tresorerie/services/bon-commande";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { FormulaireBonCommande } from "@/modules/tresorerie/components/formulaire-bon-commande";
 import {
-  LigneBonCommande,
+  TableauBonsCommande,
   type BonCommandeLigne,
 } from "@/modules/tresorerie/components/ligne-bon-commande";
 import { PageHeader } from "@/components/ui/page-header";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
+import { Aide } from "@/components/ui/aide";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { AlerteDb } from "@/components/ui/alerte-db";
+import { nombreDT } from "@/lib/montants";
 
 export const dynamic = "force-dynamic";
 
 const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 
 function dt(montant: number): string {
-  return `${montant.toFixed(3).replace(".", ",")} DT`;
+  return `${nombreDT(montant)} DT`;
 }
 
 /**
@@ -141,7 +142,7 @@ export default async function BonsCommandePage() {
 
   if (erreurDb) {
     return (
-      <div className="mx-auto max-w-6xl">
+      <div>
         <AlerteDb erreur={erreurDb} />
       </div>
     );
@@ -151,93 +152,60 @@ export default async function BonsCommandePage() {
   const ouverts = bons.filter((b) => b.statut === "EMIS").length;
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Bons de commande"
-        description="L'engagement d'une dépense, avant la facture. Numérotation continue par mandat."
+        aide="Engage une dépense avant la facture : le montant compte comme engagé jusqu'à la réception."
+        actions={
+          peutEcrire ? (
+            <BoutonPanneau libelle="Nouveau bon" titre="Nouveau bon de commande" ancre="nouveau">
+              <FormulaireBonCommande fournisseurs={fournisseurs} sections={sections} />
+            </BoutonPanneau>
+          ) : null
+        }
       />
-      <NavTresorerie actif="/tresorerie/bons-commande" />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <StatCard label="Engagé, non réceptionné" value={dt(engage)} />
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard label="Engagé, non réceptionné" value={dt(engage)} principale />
         <StatCard
           label="Bons ouverts"
           value={String(ouverts)}
-          hint={`${bons.length} au total sur le mandat`}
+          hint={`${bons.length} sur l'exercice`}
         />
         <StatCard
           label="Livraisons en retard"
           value={String(enRetard)}
-          hint="Date attendue dépassée"
+          hint={enRetard ? "Date attendue dépassée" : "Aucune"}
+          alerte={enRetard > 0}
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-6">
-          {engagements.length > 0 ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Engagements par section</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1">
-                <p className="mb-2 text-xs text-muted-foreground">
-                  Ce qui est promis sur chaque enveloppe et pas encore
-                  réceptionné. Un bon réceptionné n&apos;y figure plus : c&apos;est
-                  sa facture qui porte alors la dépense.
-                </p>
-                {engagements.map((e) => (
-                  <div
-                    key={e.section}
-                    className="flex items-baseline justify-between gap-2 border-b border-border py-1 text-sm last:border-0"
-                  >
-                    <span className="min-w-0 truncate">{e.section}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {e.nombre} bon{e.nombre > 1 ? "s" : ""}
-                    </span>
-                    <span className="font-medium">{dt(e.engage)}</span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          ) : null}
+      <TableauBonsCommande bons={bons} peutEcrire={peutEcrire} />
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Registre ({bons.length})</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {bons.length === 0 ? (
-                <EmptyState
-                  title="Aucun bon de commande"
-                  description="Émettez un bon avant de commander : son montant sera retenu comme engagé jusqu'à la réception."
-                />
-              ) : (
-                bons.map((b) => (
-                  <LigneBonCommande
-                    key={b.id}
-                    bon={b}
-                    peutEcrire={peutEcrire}
-                  />
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {peutEcrire ? (
-          <Card className="h-fit">
-            <CardHeader>
-              <CardTitle>Nouveau bon</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <FormulaireBonCommande
-                fournisseurs={fournisseurs}
-                sections={sections}
-              />
-            </CardContent>
-          </Card>
-        ) : null}
-      </div>
+      {engagements.length > 0 ? (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-1.5">
+              Engagé par section
+              <Aide texte="Ce qui est promis sur chaque enveloppe et pas encore réceptionné. Un bon réceptionné n'y figure plus : c'est sa facture qui porte alors la dépense." />
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {engagements.map((e) => (
+              <div
+                key={e.section}
+                className="flex items-baseline justify-between gap-3 border-b border-border py-1.5 text-sm last:border-0"
+              >
+                <span className="min-w-0 flex-1 truncate">{e.section}</span>
+                <span className="text-xs text-muted-foreground">
+                  {e.nombre} bon{e.nombre > 1 ? "s" : ""}
+                </span>
+                <span className="whitespace-nowrap font-medium tabular-nums">{dt(e.engage)}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

@@ -17,6 +17,12 @@ describe("mandatCourt", () => {
     expect(mandatCourt("2526")).toBe("2526");
   });
 
+  it("trouve les années dans un nom d'exercice libellé", () => {
+    expect(mandatCourt("2026-2027 (démo)")).toBe("2627");
+    expect(mandatCourt("Exercice 2025-2026")).toBe("2526");
+    expect(() => mandatCourt("Exercice démo")).toThrow();
+  });
+
   it("refuse un mandat non reconnu plutôt que d'inventer un numéro", () => {
     expect(() => mandatCourt("mandat en cours")).toThrow(ReferenceInvalide);
   });

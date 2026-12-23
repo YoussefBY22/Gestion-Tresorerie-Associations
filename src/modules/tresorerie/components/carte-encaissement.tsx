@@ -6,7 +6,11 @@ import {
   modifierFlux,
   supprimerFlux,
 } from "@/modules/tresorerie/actions/tresorerie";
-import { COMPTES, LIBELLES_COMPTE } from "@/modules/tresorerie/services/caisse";
+import {
+  COMPTES,
+  LIBELLES_COMPTE,
+  LIBELLES_MODE_PAIEMENT,
+} from "@/modules/tresorerie/services/caisse";
 import {
   alerteEspeces,
   PLAFOND_ESPECES_DT,
@@ -18,6 +22,8 @@ import {
 } from "@/modules/tresorerie/components/emission-recu";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { confirmerAvantEnvoi } from "@/components/ui/confirmation";
+import { nombreDT } from "@/lib/montants";
 
 /**
  * Un encaissement du journal qui attend son reçu.
@@ -88,8 +94,8 @@ export function CarteEncaissement({
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{f.tiers}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {f.categorie} · {f.montant.toFixed(3).replace(".", ",")} DT ·{" "}
-            {f.date} · {f.modePaiement}
+            {f.categorie} · {nombreDT(f.montant)} DT ·{" "}
+            {f.date} · {LIBELLES_MODE_PAIEMENT[f.modePaiement] ?? f.modePaiement}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -110,13 +116,7 @@ export function CarteEncaissement({
               <form
                 action={supprimerFlux}
                 onSubmit={(e) => {
-                  if (
-                    !window.confirm(
-                      `Supprimer l'encaissement « ${f.tiers} — ${f.montant} DT » ?\n\nIl part à la corbeille de la trésorerie et reste restaurable 30 jours.`
-                    )
-                  ) {
-                    e.preventDefault();
-                  }
+                  confirmerAvantEnvoi(e, `Supprimer l'encaissement « ${f.tiers} — ${f.montant} DT » ?\n\nIl part à la corbeille de la trésorerie et reste restaurable 30 jours.`);
                 }}
               >
                 <input type="hidden" name="fluxId" value={f.fluxId} />
@@ -144,7 +144,12 @@ export function CarteEncaissement({
       ) : null}
 
       {peutEcrire ? (
-        <EmissionRecu fluxId={f.fluxId} tiers={f.tiers} familles={familles} />
+        <EmissionRecu
+          fluxId={f.fluxId}
+          tiers={f.tiers}
+          categorie={f.categorie}
+          familles={familles}
+        />
       ) : null}
     </div>
   );
@@ -226,7 +231,7 @@ function FormulaireCorrection({
       >
         {modesPaiement.map((m) => (
           <option key={m} value={m}>
-            {m}
+            {LIBELLES_MODE_PAIEMENT[m] ?? m}
           </option>
         ))}
       </select>

@@ -12,6 +12,8 @@ import {
 } from "@/modules/tresorerie/services/pieces-justificatives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { confirmer } from "@/components/ui/confirmation";
+import { ScannerPiece } from "@/components/ui/scanner-piece";
 
 /**
  * Pièces justificatives d'une ligne de registre.
@@ -49,8 +51,8 @@ export function PiecesRegistre({
   );
   const [enCours, demarrer] = useTransition();
 
-  function deposer() {
-    const fichier = champFichier.current?.files?.[0];
+  function deposer(scanne?: File) {
+    const fichier = scanne ?? champFichier.current?.files?.[0];
     if (!fichier) {
       setRetour({ ok: false, message: "Choisissez d'abord un fichier PDF." });
       return;
@@ -78,11 +80,12 @@ export function PiecesRegistre({
     });
   }
 
-  function retirer(pieceId: string, nom: string) {
+  async function retirer(pieceId: string, nom: string) {
     if (
-      !window.confirm(
-        `Retirer la pièce « ${nom} » ?\n\nLe PDF est supprimé définitivement : il n'y a pas de corbeille pour les justificatifs.`
-      )
+      !(await confirmer(
+        `Retirer la pièce « ${nom} » ?\n\nLe PDF est supprimé définitivement : il n'y a pas de corbeille pour les justificatifs.`,
+        { libelle: "Supprimer définitivement" }
+      ))
     ) {
       return;
     }
@@ -168,10 +171,12 @@ export function PiecesRegistre({
             variant="outline"
             className="h-8 text-xs"
             disabled={enCours}
-            onClick={deposer}
+            onClick={() => deposer()}
           >
             {enCours ? "Dépôt…" : "Déposer"}
           </Button>
+          {/* Au téléphone : photographier la pièce, la redresser, la joindre. */}
+          <ScannerPiece surPdf={(f) => deposer(f)} nomFichier={`piece-${registre}`} />
         </div>
       ) : null}
 

@@ -118,7 +118,7 @@ export function construireBudgetPrevisionnel(
   const solde = soldeCumule(d.soldeInitial, bilan);
 
   return {
-    titre: "Budget prévisionnel du mandat",
+    titre: "Budget prévisionnel de l'exercice",
     sousTitre: `${d.mandat} — version ${d.version}${d.verrouille ? " (verrouillé)" : " (modifiable)"}`,
     reference: d.reference,
     date: formaterDate(d.etabliLe),

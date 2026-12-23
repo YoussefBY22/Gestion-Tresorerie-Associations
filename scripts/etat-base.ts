@@ -3,7 +3,7 @@
  *
  * Usage : npm run etat
  *
- * N'écrit rien. Sert à savoir, avant une session de test, si l'ERP a de quoi
+ * N'écrit rien. Sert à savoir, avant une session de test, si l'application a de quoi
  * fonctionner : un mandat actif, un compte capable de se connecter, et les
  * référentiels de base.
  */
@@ -53,8 +53,8 @@ async function main() {
   const actif = mandats.find((m) => m.statut === "ACTIF");
   console.log(
     actif
-      ? `✅ Mandat actif : ${actif.annee}`
-      : `❌ Aucun mandat ACTIF (${mandats.length} mandat(s) en base) — les pages qui filtrent par mandat resteront vides`
+      ? `✅ Exercice actif : ${actif.annee}`
+      : `❌ Aucun exercice ACTIF (${mandats.length} exercice(s) en base) — les pages de l'exercice resteront vides`
   );
 
   const utilisateurs = await db
@@ -71,17 +71,25 @@ async function main() {
     );
   }
 
+  // Les collections de la Trésorerie. La liste reprenait celles de l'ERP
+  // (départements, postes, réunions, prospects, fiches de processus), qui
+  // n'existent pas ici et affichaient des zéros trompeurs.
   const collections = [
-    ["membres", "Membres"],
-    ["departements", "Départements"],
-    ["postes", "Postes"],
+    ["budgets", "Budgets"],
+    ["flux", "Opérations"],
+    ["mouvementsInternes", "Retraits et versements"],
+    ["factures", "Factures"],
+    ["clients", "Clients"],
+    ["projets", "Affaires"],
+    ["membres", "Adhérents"],
     ["cotisations", "Cotisations"],
+    ["dons", "Dons"],
+    ["fournisseurs", "Fournisseurs"],
+    ["chequesEtDettes", "Chèques et dettes"],
+    ["bonsCommande", "Bons de commande"],
+    ["biensInventaire", "Biens d'inventaire"],
     ["documents", "Documents émis"],
     ["sequences", "Compteurs de référence"],
-    ["reunions", "Réunions"],
-    ["prospects", "Prospects / clients"],
-    ["projets", "Projets"],
-    ["fichesProcessus", "Fiches de processus"],
   ] as const;
 
   console.log("\n📊 Volumétrie :");

@@ -56,7 +56,7 @@ export function ReglagesFlux({
 
   return (
     <div className="space-y-3 border-t border-border pt-2">
-      <p className="text-xs font-semibold uppercase text-muted-foreground">
+      <p className="text-xs font-semibold text-muted-foreground">
         Contenu au fil ({elements.length})
       </p>
       <p className="text-xs text-muted-foreground">

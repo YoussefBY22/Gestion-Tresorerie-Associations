@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, FileText, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import type { Types } from "mongoose";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
@@ -11,7 +10,6 @@ import { ClientModel } from "@/modules/base/models";
 import { ProjetModel } from "@/modules/base/models";
 import { DocumentModel } from "@/modules/documents/models";
 import { FactureModel, FicheClientModel } from "@/modules/tresorerie/models";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import {
   TableauClients,
   type LigneClient,
@@ -21,8 +19,6 @@ import {
   type ClientConnu,
 } from "@/modules/tresorerie/components/nouvelle-affaire";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { AlerteDb } from "@/components/ui/alerte-db";
 import { EmptyState } from "@/components/ui/empty-state";
 
@@ -165,22 +161,27 @@ export default async function RegistreClientsPage() {
     erreurDb = err instanceof Error ? err.message : String(err);
   }
 
-  const parProjet = new Map(lignes.map((l) => [l.projetId, l]));
+  // Contrat et livrable émis rejoignent la ligne de leur projet.
+  const dossierParProjet = new Map(dossiers.map((d) => [d.projetId, d]));
+  lignes = lignes.map((l) => ({
+    ...l,
+    contrat: dossierParProjet.get(l.projetId)?.contrat ?? null,
+    livrable: dossierParProjet.get(l.projetId)?.livrable ?? null,
+  }));
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Registre des clients"
-        description="Une affaire par ligne : son client, son montant convenu, ce qui reste dû. Tout se saisit ici — la trésorerie ne dépend d'aucun autre module pour ouvrir un dossier."
+        meta={lignes.length ? `${lignes.length} affaire${lignes.length > 1 ? "s" : ""}` : undefined}
+        aide="Une affaire par ligne : son client, son montant convenu, ce qui reste dû. Le reste dû se déduit des factures."
+        retour={{ href: "/tresorerie/registres", libelle: "Registres" }}
         actions={
-          <Link href="/tresorerie/registres">
-            <Button size="sm" variant="outline">
-              <ArrowLeft size={14} /> Registres
-            </Button>
-          </Link>
+          peutEcrire && lignes.length > 0 ? (
+            <NouvelleAffaire clients={clientsConnus} />
+          ) : null
         }
       />
-      <NavTresorerie actif="/tresorerie/registres" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
@@ -189,7 +190,7 @@ export default async function RegistreClientsPage() {
           <EmptyState
             icon={<Users size={28} />}
             title="Aucune affaire sur cet exercice"
-            description="Une affaire, c'est un client et un projet. Créez-la ici : le client entre au registre et le projet devient facturable."
+            description="Une affaire, c'est un client et un projet facturable."
           />
           {peutEcrire ? (
             <NouvelleAffaire
@@ -199,65 +200,7 @@ export default async function RegistreClientsPage() {
           ) : null}
         </div>
       ) : (
-        <>
-          {peutEcrire ? (
-            <div className="mb-4">
-              <NouvelleAffaire clients={clientsConnus} />
-            </div>
-          ) : null}
-
-          <Card>
-            <CardContent className="pt-6">
-              <TableauClients lignes={lignes} peutEcrire={peutEcrire} />
-            </CardContent>
-          </Card>
-
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Pièces contractuelles</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {dossiers.map((d) => (
-                <div
-                  key={d.projetId}
-                  className="flex flex-wrap items-center gap-3 rounded-md border border-border p-2"
-                >
-                  <span className="min-w-40 font-medium">
-                    {parProjet.get(d.projetId)?.projet ?? "Projet"}
-                  </span>
-                  {d.contrat ? (
-                    <a
-                      href={`/api/documents/${d.contrat.id}/fichier`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-1 text-xs underline"
-                    >
-                      <FileText size={12} /> Contrat {d.contrat.reference}
-                    </a>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      Contrat non émis
-                    </span>
-                  )}
-                  {d.livrable ? (
-                    <a
-                      href={`/api/documents/${d.livrable.id}/fichier`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-1 text-xs underline"
-                    >
-                      <FileText size={12} /> Livrable {d.livrable.reference}
-                    </a>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      Livrable non émis
-                    </span>
-                  )}
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </>
+        <TableauClients lignes={lignes} peutEcrire={peutEcrire} />
       )}
     </div>
   );

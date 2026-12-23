@@ -1,6 +1,13 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
+import { CredentialsSignin } from "next-auth";
+import { oublier, tenter } from "@/lib/limiteur";
+
+/** Refus après trop d'essais : la page de connexion affiche un message dédié. */
+class TropDEssais extends CredentialsSignin {
+  code = "trop_essais";
+}
 import { connectDb } from "@/lib/db";
 import { UtilisateurModel } from "@/modules/base/models";
 
@@ -32,12 +39,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       id: "credentials",
       name: "Compte",
       credentials: { email: {}, motDePasse: {} },
-      async authorize(credentials) {
+      async authorize(credentials, requete) {
         const email = String(credentials?.email ?? "")
           .toLowerCase()
           .trim();
         const motDePasse = String(credentials?.motDePasse ?? "");
         if (!email || !motDePasse) return null;
+
+        // Contre la force brute : 8 essais par adresse et 30 par IP, sur
+        // 15 minutes. Au-delà, refus distinct (« trop d'essais »), sans dire
+        // si l'adresse existe.
+        const ip =
+          requete?.headers?.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+        const parAdresse = tenter(`connexion:${email}`, 8, 15 * 60_000);
+        const parIp = tenter(`connexion-ip:${ip}`, 30, 15 * 60_000);
+        if (!parAdresse.permis || !parIp.permis) throw new TropDEssais();
 
         try {
           await connectDb();
@@ -60,6 +76,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
           utilisateur.dernierAcces = new Date();
           await utilisateur.save();
+          oublier(`connexion:${email}`);
 
           return {
             id: String(utilisateur._id),
@@ -88,6 +105,36 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         token.utilisateurId = (user as { id: string }).id;
         token.roles = (user as { roles?: string[] }).roles ?? [];
+        token.verifieLe = Date.now();
+        return token;
+      }
+      /*
+       * Les rôles étaient figés dans le jeton pour 12 heures : un compte
+       * désactivé ou rétrogradé gardait ses droits jusqu'à l'expiration.
+       * Le compte est relu au plus une fois par minute ; désactivé, supprimé
+       * ou dont le mot de passe a changé depuis l'ouverture de la session,
+       * la session est close.
+       */
+      const derniere = Number(token.verifieLe ?? 0);
+      if (token.utilisateurId && Date.now() - derniere > 60_000) {
+        try {
+          await connectDb();
+          const u = await UtilisateurModel.findById(token.utilisateurId)
+            .select("actif roles motDePasseModifieLe")
+            .lean();
+          const emisLe = Number(token.iat ?? 0) * 1000;
+          if (
+            !u ||
+            u.actif === false ||
+            (u.motDePasseModifieLe && new Date(u.motDePasseModifieLe).getTime() > emisLe + 5_000)
+          ) {
+            return null;
+          }
+          token.roles = Array.from(u.roles ?? [], String);
+          token.verifieLe = Date.now();
+        } catch {
+          // Base momentanément injoignable : on garde la session telle quelle.
+        }
       }
       return token;
     },

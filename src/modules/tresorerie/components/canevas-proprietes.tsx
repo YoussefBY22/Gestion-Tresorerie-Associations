@@ -24,6 +24,7 @@ import {
 } from "@/modules/documents/services/canevas";
 import { ReglagesFlux } from "@/modules/tresorerie/components/canevas-flux";
 import { Input } from "@/components/ui/input";
+import { confirmer } from "@/components/ui/confirmation";
 
 /**
  * Réglages du bloc sélectionné.
@@ -138,8 +139,8 @@ export function PanneauProprietes({
             titre="Supprimer ce bloc"
             danger
             disabled={!peutEcrire}
-            onClick={() => {
-              if (window.confirm(`Supprimer « ${nomDuBloc(bloc)} » de la page ?`)) {
+            onClick={async () => {
+              if (await confirmer(`Supprimer « ${nomDuBloc(bloc)} » de la page ?`, { libelle: "Supprimer" })) {
                 onSupprimer();
               }
             }}
@@ -426,7 +427,7 @@ function ReglagesTableau({
 
   return (
     <div className="space-y-2 border-t border-border pt-2">
-      <p className="text-xs font-semibold uppercase text-muted-foreground">Tableau</p>
+      <p className="text-xs font-semibold text-muted-foreground">Tableau</p>
 
       <label className="block text-xs text-muted-foreground">
         Source des lignes — vide pour un tableau rempli à la main
@@ -674,7 +675,7 @@ export function Encart({
 }) {
   return (
     <div className="rounded-lg border border-border p-3">
-      <p className="mb-2 truncate text-xs font-semibold uppercase text-muted-foreground">
+      <p className="mb-2 truncate text-xs font-semibold text-muted-foreground">
         {titre}
       </p>
       {children}

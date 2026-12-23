@@ -79,7 +79,13 @@ export function VueCorbeille({
             className="ml-auto"
             message={`Vider votre corbeille ?\n\n${total} élément(s) seront supprimés définitivement de la base de données. Cette action est irréversible.`}
           >
-            <Button size="sm" variant="danger" type="submit">
+            {/* Irréversible : jamais l'élément le plus voyant de la page. */}
+            <Button
+              size="sm"
+              variant="outline"
+              type="submit"
+              className="text-danger hover:bg-danger/10"
+            >
               <Trash2 size={14} /> Vider la corbeille
             </Button>
           </FormulaireConfirme>
@@ -90,7 +96,7 @@ export function VueCorbeille({
         <EmptyState
           icon={<Trash2 size={28} />}
           title="Corbeille vide"
-          description={`Ce que vous supprimez dans l'application atterrit ici et y reste ${DUREE_RETENTION_JOURS} jours, le temps de changer d'avis. Vous seul voyez cette corbeille.`}
+          description={`Ce que vous supprimez y reste ${DUREE_RETENTION_JOURS} jours.`}
         />
       ) : (
         <Card>
@@ -124,15 +130,13 @@ export function VueCorbeille({
                   </Badge>
 
                   <div className="flex items-center gap-1">
-                    <FormulaireConfirme
-                      action={restaurerElementCorbeille}
-                      message={`Restaurer « ${e.titre} » à sa place d'origine ?`}
-                    >
+                    {/* Restaurer se défait en resupprimant : pas de question. */}
+                    <form action={restaurerElementCorbeille}>
                       <input type="hidden" name="id" value={e.id} />
                       <Button size="sm" variant="outline" type="submit">
                         <RotateCcw size={14} /> Restaurer
                       </Button>
-                    </FormulaireConfirme>
+                    </form>
                     <FormulaireConfirme
                       action={supprimerDefinitivementElement}
                       message={`Supprimer définitivement « ${e.titre} » ?\n\nL'élément et son fichier seront effacés de la base de données. Cette action est irréversible.`}

@@ -9,6 +9,7 @@ import {
 import type { FamilleRecu } from "@/modules/tresorerie/services/familles-recus";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { confirmerAvantEnvoi } from "@/components/ui/confirmation";
 
 /**
  * Toutes les familles de reçus de la JE, au même endroit.
@@ -117,7 +118,7 @@ export function FamillesRecus({
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-1.5 text-sm">
                 <span className="font-medium">{f.libelle}</span>
-                {f.origine === "JE" ? <Badge variant="outline">JE</Badge> : null}
+                {f.origine === "JE" ? <Badge variant="outline">Ajoutée</Badge> : null}
               </p>
               <p className="truncate font-mono text-xs text-muted-foreground">
                 RC001-{f.code}-…
@@ -155,13 +156,7 @@ export function FamillesRecus({
                       f.numerosAttribues > 0
                         ? `\n\nCette série a déjà attribué ${f.numerosAttribues} numéro(s) « RC001-${f.code}-… ». Le compteur ne redescend pas, même si les reçus ont été supprimés : c'est ce qui empêche d'émettre deux fois le même numéro. Les reçus encore présents, eux, ne sont pas touchés.`
                         : "";
-                    if (
-                      !window.confirm(
-                        `Supprimer la famille « ${f.libelle} » ?\n\nElle ne sera plus proposée à l'émission d'un reçu. Elle part à la corbeille de la trésorerie et reste restaurable 30 jours.${serie}`
-                      )
-                    ) {
-                      e.preventDefault();
-                    }
+                    confirmerAvantEnvoi(e, `Supprimer la famille « ${f.libelle} » ?\n\nElle ne sera plus proposée à l'émission d'un reçu. Elle part à la corbeille de la trésorerie et reste restaurable 30 jours.${serie}`);
                   }}
                 >
                   <input type="hidden" name="valeur" value={f.valeur} />

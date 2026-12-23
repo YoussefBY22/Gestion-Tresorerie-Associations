@@ -7,6 +7,8 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    // Fichiers de lecture de documents copiés par `npm install` (minifiés).
+    "public/ocr/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Types } from "mongoose";
-import { AlertTriangle, ExternalLink } from "lucide-react";
+import { AlertTriangle, ChevronRight, ExternalLink } from "lucide-react";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
 import { connectDb } from "@/lib/db";
@@ -25,7 +25,6 @@ import {
   calculerDeclarationDuMois,
   cloturerDeclaration,
   enregistrerFactureFournisseur,
-  marquerDeclarationDeposee,
   rouvrirDeclaration,
   supprimerFactureFournisseur,
 } from "@/modules/tresorerie/actions/fiscal";
@@ -39,24 +38,26 @@ import { moisDuMandat } from "@/modules/tresorerie/services/budget-previsionnel"
 import { moisCourant } from "@/modules/core/services/mandat";
 import { FriseDeclarations } from "@/modules/tresorerie/components/frise-declarations";
 import { Liquidation } from "@/modules/tresorerie/components/liquidation";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { CertificatRasFacture } from "@/modules/tresorerie/components/certificat-ras-facture";
 import { certificatsDesFactures } from "@/modules/tresorerie/actions/certificats-ras";
 import { verifierCertificat } from "@/modules/tresorerie/services/certificat-ras";
 import { PageHeader } from "@/components/ui/page-header";
+import { FormulaireDepot } from "@/modules/tresorerie/components/formulaire-depot";
+import { LecteurFacture } from "@/modules/tresorerie/components/lecteur-facture";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AlerteDb } from "@/components/ui/alerte-db";
 import { EmptyState } from "@/components/ui/empty-state";
+import { nombreDT } from "@/lib/montants";
 
 export const dynamic = "force-dynamic";
 
 const CHAMP = "h-9 w-full rounded-md border border-border bg-card px-3 text-sm";
 
 function dt(montant: number): string {
-  return `${montant.toFixed(3).replace(".", ",")} DT`;
+  return `${nombreDT(montant)} DT`;
 }
 
 export default async function DeclarationPage({
@@ -82,6 +83,7 @@ export default async function DeclarationPage({
   let statut = "BROUILLON";
   let documentId: string | null = null;
   let preuveRef: string | undefined;
+  let aQuittance = false;
   let agios: { id: string; libelle?: string; montantHT: number }[] = [];
   let factures: {
     id: string;
@@ -140,6 +142,7 @@ export default async function DeclarationPage({
       statut = enBase?.statut ?? "BROUILLON";
       documentId = enBase?.document ? String(enBase.document) : null;
       preuveRef = enBase?.preuveRef ?? undefined;
+      aQuittance = Boolean(enBase?.quittanceFichierId);
       agios = (enBase?.agios ?? []).map((a) => ({
         id: String(a._id),
         libelle: a.libelle ?? undefined,
@@ -170,10 +173,9 @@ export default async function DeclarationPage({
   return (
     <div>
       <PageHeader
-        title="Déclaration fiscale mensuelle"
-        description={`TVA, timbres et retenue à la source. Sur le drive, c'était un classeur « OTMT » par mois, avec ses formules recopiées à la main.${
-          annee ? ` Mandat ${annee}.` : ""
-        }`}
+        title="Déclarations"
+        meta={annee ? `Exercice ${annee}` : undefined}
+        aide="TVA, droit de timbre et retenue à la source, calculés depuis les factures du mois."
         actions={
           <div className="flex items-center gap-1">
             <Link
@@ -203,7 +205,6 @@ export default async function DeclarationPage({
           </div>
         }
       />
-      <NavTresorerie actif="/tresorerie/declaration" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
@@ -232,14 +233,19 @@ export default async function DeclarationPage({
                 className="mt-0.5 h-4 w-4 shrink-0 text-danger"
                 aria-hidden
               />
-              <p>
-                <strong className="text-danger">
-                  {moisEnRetard(calendrier).length} mois échu(s) non clôturé(s)
-                </strong>{" "}
-                — {moisEnRetard(calendrier).map((m) => m.libelle).join(", ")}.
-                Un mois sans activité se déclare quand même, en déclaration
-                néant. Chaque mois se liquide dans l&apos;ordre : son crédit de
-                TVA se reporte sur le suivant.
+              <p
+                title={`${moisEnRetard(calendrier)
+                  .map((m) => m.libelle)
+                  .join(", ")}. Un mois sans activité se déclare quand même, en déclaration néant. Chaque mois se liquide dans l'ordre : son crédit de TVA se reporte sur le suivant.`}
+              >
+                <strong className="font-medium text-danger">
+                  {moisEnRetard(calendrier).length} mois échu
+                  {moisEnRetard(calendrier).length > 1 ? "s" : ""} à clôturer
+                </strong>
+                <span className="text-muted-foreground">
+                  {" "}
+                  · le plus ancien d&apos;abord, même sans activité
+                </span>
               </p>
             </div>
           ) : null}
@@ -279,7 +285,7 @@ export default async function DeclarationPage({
           </div>
 
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-6">
               <Card>
                 <CardHeader>
@@ -358,7 +364,8 @@ export default async function DeclarationPage({
                       className="space-y-3 md:max-w-2xl"
                     >
                       <input type="hidden" name="mois" value={mois} />
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <LecteurFacture />
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label className="block text-sm sm:col-span-2">
                           Fournisseur
                           <Input name="fournisseur" required className="mt-1" />
@@ -456,7 +463,7 @@ export default async function DeclarationPage({
                         />
                         TVA non déductible
                       </label>
-                      <Button type="submit" className="w-full">
+                      <Button type="submit" variant="outline" className="w-full">
                         Enregistrer
                       </Button>
                     </form>
@@ -505,7 +512,7 @@ export default async function DeclarationPage({
                         placeholder="HT"
                         className="h-9 w-28"
                       />
-                      <Button size="sm" type="submit">
+                      <Button size="sm" type="submit" variant="outline">
                         Ajouter
                       </Button>
                     </form>
@@ -528,6 +535,7 @@ export default async function DeclarationPage({
                           type="submit"
                           className="w-full"
                           disabled={blocage.bloque}
+                          title={`Les totaux seront figés et le crédit éventuel se reportera sur ${libelleMois(moisSuivant(mois))}.`}
                         >
                           Clôturer et générer le document
                         </Button>
@@ -546,8 +554,7 @@ export default async function DeclarationPage({
                           </p>
                         ) : (
                           <p className="mt-2 text-xs text-muted-foreground">
-                            Les totaux seront figés et le crédit éventuel se
-                            reportera sur {libelleMois(moisSuivant(mois))}.
+                            Crédit éventuel reporté sur {libelleMois(moisSuivant(mois))}
                           </p>
                         )}
                       </form>
@@ -555,21 +562,7 @@ export default async function DeclarationPage({
                       <>
                         {statut === "CLOTUREE" ? (
                           <>
-                            <form
-                              action={marquerDeclarationDeposee}
-                              className="space-y-2"
-                            >
-                              <input type="hidden" name="mois" value={mois} />
-                              <Input
-                                name="preuveRef"
-                                required
-                                minLength={2}
-                                placeholder="Référence du dépôt"
-                              />
-                              <Button type="submit" className="w-full">
-                                Enregistrer le dépôt
-                              </Button>
-                            </form>
+                            <FormulaireDepot mois={mois} />
                             <form action={rouvrirDeclaration}>
                               <input type="hidden" name="mois" value={mois} />
                               <Button
@@ -582,10 +575,24 @@ export default async function DeclarationPage({
                             </form>
                           </>
                         ) : (
-                          <p className="text-sm text-muted-foreground">
-                            Déposée{preuveRef ? ` — réf. ${preuveRef}` : ""}. Une
-                            correction passe désormais par une déclaration
-                            rectificative.
+                          <p
+                            className="text-sm text-muted-foreground"
+                            title="Une correction passe désormais par une déclaration rectificative."
+                          >
+                            Déposée{preuveRef ? ` · réf. ${preuveRef}` : ""}
+                            {aQuittance ? (
+                              <>
+                                {" · "}
+                                <a
+                                  href={`/api/tresorerie/declaration/${mois}/quittance`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-primary underline-offset-2 hover:underline"
+                                >
+                                  quittance
+                                </a>
+                              </>
+                            ) : null}
                           </p>
                         )}
                       </>
@@ -594,17 +601,14 @@ export default async function DeclarationPage({
                 </Card>
               ) : null}
 
-              <Card>
-                <CardContent className="p-5 text-xs text-muted-foreground">
-                  Les taux de retenue et le seuil de {" "}
-                  {TYPES_PRESTATAIRE[2].seuil} DT proviennent de la
-                  configuration de l&apos;outil de la JE. Ils relèvent de la loi
-                  de finances : vérifiez-les chaque année.{" "}
-                  <Link href="/tresorerie/fiscalite" className="text-primary hover:underline">
-                    Échéancier fiscal
-                  </Link>
-                </CardContent>
-              </Card>
+              <Link
+                href="/tresorerie/fiscalite"
+                title={`Les taux de retenue et le seuil de ${TYPES_PRESTATAIRE[2].seuil} DT relèvent de la loi de finances : vérifiez-les chaque année.`}
+                className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/40"
+              >
+                Échéances fiscales
+                <ChevronRight size={16} className="text-muted-foreground" aria-hidden />
+              </Link>
             </div>
           </div>
         </>

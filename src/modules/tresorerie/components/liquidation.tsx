@@ -2,6 +2,7 @@ import {
   LIBELLES_NATURE_TVA,
   type Declaration,
 } from "@/modules/tresorerie/services/fiscal";
+import { nombreDT } from "@/lib/montants";
 
 /**
  * La liquidation du mois, lue comme on la raisonne.
@@ -17,7 +18,7 @@ import {
  */
 
 function dt(montant: number): string {
-  return `${montant.toFixed(3).replace(".", ",")} DT`;
+  return `${nombreDT(montant)} DT`;
 }
 
 function Ligne({
@@ -63,7 +64,7 @@ function Groupe({
   return (
     <div className="border-b border-border py-2 last:border-0">
       <div className="flex items-baseline justify-between gap-4">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <h4 className="text-xs font-semibold text-muted-foreground">
           {titre}
         </h4>
         <span className="shrink-0 text-sm font-semibold tabular-nums">

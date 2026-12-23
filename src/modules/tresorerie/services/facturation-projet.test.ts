@@ -98,8 +98,9 @@ describe("avertissementDepassement", () => {
 
   it("nomme le reste et le CA signé au-delà", () => {
     const a = avertissementDepassement(etat, 3500);
-    expect(a).toMatch(/3300,000 DT/);
-    expect(a).toMatch(/4500,000 DT/);
+    // Séparateur de milliers : une espace fine insécable, comme partout ailleurs.
+    expect(a).toMatch(/3\s300,000 DT/);
+    expect(a).toMatch(/4\s500,000 DT/);
     expect(a).toMatch(/avenant/);
   });
 

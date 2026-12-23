@@ -1,6 +1,10 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { AuthError } from "next-auth";
 import { signIn } from "@/auth";
 import { verifierBase } from "@/lib/db";
 import { resoudreTheme } from "@/modules/core/services/theme";
+import { getParametre } from "@/modules/core/services/parametrage";
 import { SelecteurTheme } from "@/components/layout/selecteur-theme";
 import { Button } from "@/components/ui/button";
 import { Marque } from "@/components/ui/marque";
@@ -33,11 +37,19 @@ export const metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; callbackUrl?: string }>;
+  searchParams: Promise<{ error?: string; code?: string; callbackUrl?: string }>;
 }) {
-  const { error, callbackUrl } = await searchParams;
+  const { error, code, callbackUrl: brut } = await searchParams;
+  // Seul un chemin interne est accepté comme retour après connexion : une
+  // adresse extérieure (« //site.com », « https://… ») ferait de l'écran de
+  // connexion un tremplin vers un autre site.
+  const callbackUrl = brut && /^\/(?!\/)/.test(brut) ? brut : undefined;
   const base = await verifierBase();
   const { theme, verrouille } = await resoudreTheme();
+  // Le réglage se lit même base injoignable : on retombe alors sur le défaut.
+  const fond = base.ok
+    ? await getParametre<string>("apparence.fondConnexion").catch(() => "aurore")
+    : "aurore";
 
   const champ =
     "flex h-11 w-full rounded-md border border-border bg-card px-3 py-2 text-sm " +
@@ -46,7 +58,7 @@ export default async function LoginPage({
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4">
-      <DecorConnexion />
+      <DecorConnexion fond={fond} />
 
       {!verrouille ? (
         <div className="anim-fondu absolute right-4 top-4 z-10">
@@ -102,7 +114,9 @@ export default async function LoginPage({
               role="alert"
               className="mb-5 rounded-md bg-danger/10 px-4 py-3 text-center text-sm text-danger"
             >
-              {error === "CredentialsSignin"
+              {code === "trop_essais"
+                ? "Trop d'essais. Patientez un quart d'heure avant de réessayer."
+                : error === "CredentialsSignin"
                 ? "E-mail ou mot de passe incorrect, ou compte désactivé."
                 : "Une erreur est survenue pendant la connexion. Réessayez."}
             </p>
@@ -112,11 +126,35 @@ export default async function LoginPage({
             className="space-y-4"
             action={async (formData) => {
               "use server";
-              await signIn("credentials", {
-                email: formData.get("email"),
-                motDePasse: formData.get("motDePasse"),
-                redirectTo: callbackUrl ?? "/",
-              });
+              try {
+                await signIn("credentials", {
+                  email: formData.get("email"),
+                  motDePasse: formData.get("motDePasse"),
+                  redirectTo: callbackUrl ?? "/",
+                });
+              } catch (err) {
+                /*
+                 * Un mot de passe faux lève `CredentialsSignin`. Non rattrapée,
+                 * cette erreur affichait une page d'erreur serveur (500) au
+                 * lieu du message prévu — et l'utilisateur concluait que
+                 * l'application était en panne.
+                 *
+                 * Seules les erreurs d'authentification sont rattrapées : la
+                 * redirection de succès est elle aussi levée par Next, et doit
+                 * continuer son chemin.
+                 */
+                if (err instanceof AuthError) {
+                  const suite = callbackUrl
+                    ? `&callbackUrl=${encodeURIComponent(callbackUrl)}`
+                    : "";
+                  const motif =
+                    "code" in err && typeof err.code === "string" && err.code !== "credentials"
+                      ? `&code=${encodeURIComponent(err.code)}`
+                      : "";
+                  redirect(`/login?error=${err.type}${motif}${suite}`);
+                }
+                throw err;
+              }
             }}
           >
             <label className="block text-sm font-medium">
@@ -148,21 +186,17 @@ export default async function LoginPage({
               Se connecter
             </Button>
           </form>
-
-          <p className="mt-5 text-center text-xs leading-relaxed text-muted-foreground">
-            Mot de passe oublié ? Un administrateur peut vous en redéfinir un
-            depuis Administration › Comptes. Il n&apos;existe pas de
-            récupération par e-mail : les comptes sont gérés par la structure
-            elle-même.
+          <p className="mt-4 text-center">
+            <Link
+              href="/mot-de-passe-oublie"
+              className="text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              Mot de passe oublié ?
+            </Link>
           </p>
+
         </div>
 
-        <p
-          className="anim-fondu mt-6 text-center text-xs text-muted-foreground"
-          style={{ animationDelay: "0.5s" }}
-        >
-          Budget · Encaissements · Factures · Reçus · Registres · Déclarations
-        </p>
       </div>
     </main>
   );

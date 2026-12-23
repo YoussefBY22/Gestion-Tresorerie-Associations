@@ -9,6 +9,7 @@ import {
 } from "@/modules/tresorerie/services/bon-commande";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { nombreDT } from "@/lib/montants";
 
 /**
  * Émettre un bon de commande.
@@ -25,7 +26,7 @@ type Ligne = { designation: string; quantite: string; prixUnitaire: string };
 const LIGNE_VIDE: Ligne = { designation: "", quantite: "1", prixUnitaire: "" };
 
 function dt(montant: number): string {
-  return `${montant.toFixed(3).replace(".", ",")} DT`;
+  return `${nombreDT(montant)} DT`;
 }
 
 export function FormulaireBonCommande({

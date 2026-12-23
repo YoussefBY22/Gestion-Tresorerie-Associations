@@ -196,3 +196,25 @@ export function composerFamilles(params: {
 
   return [...duCatalogue, ...deLaJe];
 }
+
+/**
+ * La famille que la catégorie de l'opération désigne. Proposer toujours la
+ * première de la liste ouvrait le formulaire d'adhésion sur une vente ou un
+ * don, et l'on émettait un reçu de cotisation par simple inattention.
+ */
+export function familleProposee(categorie: string, familles: { valeur: string }[]): string {
+  const regles: [RegExp, string][] = [
+    [/cotisation|adh[ée]sion/i, "RECU_COTISATION"],
+    [/don|subvention|m[ée]c[ée]nat/i, "RECU_DON"],
+    [/vente|produit|billet|boutique/i, "RECU_PRODUIT"],
+    [/job/i, "RECU_JOB"],
+    [/int[ée]gration/i, "RECU_INTEGRATION"],
+  ];
+  const code = regles.find(([motif]) => motif.test(categorie))?.[1] ?? "RECU_DIVERS";
+  return (
+    familles.find((f) => f.valeur === code)?.valeur ??
+    familles.find((f) => f.valeur === "RECU_DIVERS")?.valeur ??
+    familles[0]?.valeur ??
+    ""
+  );
+}

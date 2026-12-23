@@ -10,11 +10,9 @@ import {
   LIBELLES_CATEGORIE_DOCUMENT,
   type CategorieDocument,
 } from "@/modules/documents/constantes";
-import { MODULES_PAR_CODE } from "@/modules/core/modules-registry";
 import { NavDocuments } from "@/modules/documents/components/nav-documents";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { formaterReference } from "@/modules/documents/services/numerotation";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +20,14 @@ export const dynamic = "force-dynamic";
  * Le catalogue est aussi la feuille de route de la sortie du drive : chaque
  * modèle annoncé indique ce qu'il remplacera concrètement.
  */
+function exempleReference(format: string, code: string): string {
+  try {
+    return formaterReference(format, { sequence: 1, mandat: "2026-2027", code });
+  } catch {
+    return format;
+  }
+}
+
 export default async function CatalogueDocumentsPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
@@ -35,63 +41,46 @@ export default async function CatalogueDocumentsPage() {
     parCategorie.set(modele.categorie, liste);
   }
 
-  const restants = CATALOGUE_DOCUMENTS.length - MODELES_DISPONIBLES.length;
-
   return (
     <div>
       <PageHeader
         title="Catalogue des modèles"
-        description={`${MODELES_DISPONIBLES.length} modèle(s) émettable(s) aujourd'hui, ${restants} annoncé(s). Un modèle définit sa mise en page, sa numérotation et le module qui a le droit de l'émettre.`}
+        meta={`${MODELES_DISPONIBLES.length} disponibles`}
+        aide="Un modèle fixe la mise en page, la numérotation et qui peut l'émettre."
       />
-      <NavDocuments actif="/documents/catalogue" />
+      <NavDocuments />
 
       <div className="space-y-6">
         {Array.from(parCategorie.entries()).map(([categorie, modeles]) => (
-          <Card key={categorie}>
-            <CardHeader>
-              <CardTitle>
-                {LIBELLES_CATEGORIE_DOCUMENT[categorie]}{" "}
-                <span className="text-sm font-normal text-muted-foreground">
-                  ({modeles.length})
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+          <section key={categorie}>
+            <h2 className="mb-2 text-sm font-medium text-muted-foreground">
+              {LIBELLES_CATEGORIE_DOCUMENT[categorie]} · {modeles.length}
+            </h2>
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
               {modeles.map((m) => (
-                <div
-                  key={m.code}
-                  className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border p-4"
-                >
+                <li key={m.code} className="flex items-center gap-4 px-4 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium">{m.libelle}</p>
-                      {m.disponible ? (
-                        <Badge variant="success">Disponible</Badge>
-                      ) : (
-                        <Badge variant="muted">À venir</Badge>
-                      )}
-                      <Badge variant="outline">
-                        {MODULES_PAR_CODE[m.module]?.libelle ?? m.module}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">
+                    <p className="flex items-center gap-2 text-sm font-medium">
+                      {m.libelle}
+                      {!m.disponible ? (
+                        <span className="text-xs font-normal text-muted-foreground">à venir</span>
+                      ) : null}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground" title={m.description}>
                       {m.description}
                     </p>
-                    {m.remplace ? (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Remplace&nbsp;: {m.remplace}
-                      </p>
-                    ) : null}
                   </div>
-                  <div className="text-right">
-                    <p className="font-mono text-xs font-semibold text-primary">
-                      {m.formatReference}
-                    </p>
-                  </div>
-                </div>
+                  {/* Un exemple de référence plutôt que le gabarit brut à accolades. */}
+                  <span
+                    className="shrink-0 font-mono text-xs text-muted-foreground"
+                    title={`Gabarit : ${m.formatReference}`}
+                  >
+                    {exempleReference(m.formatReference, m.code)}
+                  </span>
+                </li>
               ))}
-            </CardContent>
-          </Card>
+            </ul>
+          </section>
         ))}
       </div>
     </div>

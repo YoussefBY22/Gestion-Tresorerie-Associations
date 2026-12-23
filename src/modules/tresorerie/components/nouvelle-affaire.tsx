@@ -133,7 +133,7 @@ export function NouvelleAffaire({
                 minLength={2}
                 placeholder="Nom de l'organisation *"
               />
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Input name="contact" placeholder="Personne de contact" />
                 <Input name="email" type="email" placeholder="E-mail" />
                 <Input name="telephone" placeholder="Téléphone" />
@@ -168,7 +168,7 @@ export function NouvelleAffaire({
             minLength={2}
             placeholder="Nom du projet *"
           />
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <label className="text-xs text-muted-foreground">
               Nature
               <select name="type" className={champ + " mt-1"}>

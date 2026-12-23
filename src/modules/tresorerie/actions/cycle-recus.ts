@@ -19,6 +19,7 @@ import {
   messageEnHtml,
   messagePropose,
 } from "@/modules/tresorerie/services/message-recu";
+import { dt } from "@/lib/montants";
 
 /**
  * Cycle de vie d'un reçu : brouillon, envoyé, annulé.
@@ -273,7 +274,7 @@ export async function messagePourRecu(documentId: string): Promise<{
     destinataire: String(donnees.membre ?? donnees.tiers ?? ""),
     montant:
       typeof montant === "number"
-        ? `${montant.toFixed(3).replace(".", ",")} DT`
+        ? `${dt(montant)}`
         : String(montant ?? ""),
     emetteur: String(donnees.emetteur ?? document.emisParNom ?? ""),
   });

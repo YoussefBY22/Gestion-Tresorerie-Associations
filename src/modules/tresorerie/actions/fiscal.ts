@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { Types } from "mongoose";
 import { z } from "zod";
 import { connectDb } from "@/lib/db";
+import { estUnPdf } from "@/lib/type-fichier";
+import { enregistrerFichier } from "@/modules/documents/services/stockage";
 import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
 import { MandatModel } from "@/modules/core/models";
@@ -45,6 +47,7 @@ import {
   realiseParLigne,
 } from "@/modules/tresorerie/services/finances";
 import { LIBELLES_NATURE_TVA } from "@/modules/tresorerie/services/fiscal";
+import { dt } from "@/lib/montants";
 
 const MOIS = /^\d{4}-\d{2}$/;
 
@@ -202,7 +205,7 @@ export async function ajouterAgios(formData: FormData) {
   await journaliser(session, {
     action: "declaration.agios.ajouter",
     entite: "DeclarationMensuelle",
-    details: `${donnees.mois} — ${donnees.montantHT} DT`,
+    details: `${donnees.mois} — ${dt(donnees.montantHT)}`,
   });
   revalidatePath(`/tresorerie/declaration`);
 }
@@ -366,7 +369,7 @@ export async function cloturerDeclaration(formData: FormData) {
   await journaliser(session, {
     action: "declaration.cloturer",
     entite: "DeclarationMensuelle",
-    details: `${libelleMois(mois)} — ${reference} — ${declaration.montantAPayer} DT`,
+    details: `${libelleMois(mois)} — ${reference} — ${dt(declaration.montantAPayer)}`,
   });
   revalidatePath("/tresorerie/declaration");
   revalidatePath("/documents");
@@ -443,6 +446,19 @@ export async function marquerDeclarationDeposee(formData: FormData) {
     throw new Error("Clôturez la déclaration avant d'enregistrer son dépôt.");
   }
 
+  // Quittance scannée (facultative) : gardée telle quelle, jamais modifiable.
+  const quittance = formData.get("quittance");
+  if (quittance instanceof File && quittance.size > 0) {
+    if (quittance.size > 5 * 1024 * 1024) throw new Error("Quittance trop volumineuse (5 Mo au plus).");
+    const contenu = new Uint8Array(await quittance.arrayBuffer());
+    if (!estUnPdf(contenu)) throw new Error("La quittance n'est pas un PDF valide.");
+    const { fichierId } = await enregistrerFichier(`quittance-${mois}.pdf`, contenu, {
+      contentType: "application/pdf",
+      usage: "quittance-declaration",
+    });
+    declaration.quittanceFichierId = new Types.ObjectId(String(fichierId));
+  }
+
   declaration.statut = "DEPOSEE";
   declaration.depotLe = new Date();
   declaration.preuveRef = preuveRef;
@@ -495,7 +511,7 @@ export async function enregistrerMouvementInterne(formData: FormData) {
     const { caisse } = await soldesActuels(mandat._id);
     if (donnees.montant > caisse) {
       throw new Error(
-        `Versement impossible : la caisse ne contient que ${caisse.toFixed(3)} DT.`
+        `Versement impossible : la caisse ne contient que ${dt(caisse)}.`
       );
     }
   }
@@ -505,7 +521,7 @@ export async function enregistrerMouvementInterne(formData: FormData) {
   await journaliser(session, {
     action: "tresorerie.mouvementInterne",
     entite: "MouvementInterne",
-    details: `${donnees.sens} ${donnees.montant} DT`,
+    details: `${donnees.sens} ${dt(donnees.montant)}`,
   });
   revalidatePath("/tresorerie/caisse");
   revalidatePath("/tresorerie");

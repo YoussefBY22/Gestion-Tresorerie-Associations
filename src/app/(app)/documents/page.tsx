@@ -73,24 +73,21 @@ export default async function DocumentsPage() {
   return (
     <div>
       <PageHeader
-        title="Bibliothèque documentaire"
-        description={
-          annee
-            ? `Documents produits par l'application pour le mandat ${annee}. Chaque pièce porte une référence normalisée et son PDF est stocké dans l'application — plus aucun fichier à gérer à la main.`
-            : "Documents produits par l'application."
-        }
+        title="Documents"
+        meta={annee ? `Exercice ${annee}` : undefined}
+        aide="Chaque pièce émise, avec sa référence et son PDF."
       />
-      <NavDocuments actif="/documents" />
+      <NavDocuments />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : (
         <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Documents émis"
               value={documents.length}
-              hint={annee ? `Mandat ${annee}` : undefined}
+              hint={annee ? `Exercice ${annee}` : undefined}
               icon={<FileText className="h-5 w-5" />}
             />
             <StatCard
@@ -101,7 +98,7 @@ export default async function DocumentsPage() {
             <StatCard
               label="Annulés"
               value={annules}
-              hint="Référence conservée (piste d'audit)"
+              hint="Référence conservée"
               icon={<FilePlus2 className="h-5 w-5" />}
             />
             <StatCard

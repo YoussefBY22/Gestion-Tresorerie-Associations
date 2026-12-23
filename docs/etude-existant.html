@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Étude de l'existant — Trésorerie d'associations</title>
+<style>
+  :root { --encre:#2c4a7c; --nuit:#1b2331; --vert:#16a34a; --ambre:#b45309; --gris:#596070; --fond:#f4f5f7; --carte:#fff; --bord:#d8dce3; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.55 "Segoe UI", system-ui, sans-serif; color:#15181d; background:var(--fond); }
+  header { background:var(--nuit); color:#fff; padding:40px 24px 32px; }
+  header p { color:#ccd3df; margin:6px 0 0; max-width:760px; }
+  h1 { margin:0; font-size:28px; font-weight:600; }
+  h2 { font-size:20px; margin:40px 0 12px; }
+  main { max-width:1100px; margin:0 auto; padding:8px 20px 60px; }
+  .grille { display:grid; gap:14px; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); }
+  .carte { background:var(--carte); border:1px solid var(--bord); border-radius:12px; padding:16px; }
+  .carte h3 { margin:0 0 2px; font-size:16px; }
+  .type { font-size:12px; color:var(--gris); }
+  .carte ul { margin:10px 0 0; padding-left:18px; font-size:13.5px; }
+  .pastille { display:inline-block; font-size:11px; padding:2px 8px; border-radius:99px; background:#e9ebef; color:var(--gris); margin-top:8px; }
+  table { width:100%; border-collapse:collapse; background:var(--carte); border:1px solid var(--bord); border-radius:12px; overflow:hidden; font-size:13.5px; }
+  th, td { padding:9px 10px; border-bottom:1px solid #edf0f3; text-align:center; }
+  th:first-child, td:first-child { text-align:left; }
+  thead th { background:#eef1f5; font-weight:600; font-size:12.5px; }
+  .oui { color:var(--vert); font-weight:700; } .partiel { color:var(--ambre); } .non { color:#b0b6c0; }
+  .nous td { background:#eef3fb; font-weight:600; }
+  .idee { display:flex; gap:14px; align-items:flex-start; }
+  .prio { flex:none; width:38px; height:38px; border-radius:10px; display:grid; place-items:center; color:#fff; font-weight:700; }
+  .p1 { background:var(--encre); } .p2 { background:#5b6b86; } .p3 { background:#9aa3b2; }
+  .etat { font-size:12px; font-weight:600; }
+  .fait { color:var(--vert); } .afaire { color:var(--ambre); }
+  .defile { overflow-x:auto; }
+  .note { font-size:12.5px; color:var(--gris); }
+  .barre { height:8px; background:#e9ebef; border-radius:99px; overflow:hidden; margin-top:6px; }
+  .barre span { display:block; height:100%; background:var(--encre); border-radius:99px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Étude de l'existant</h1>
+  <p>Huit outils de gestion financière et associative comparés à la Trésorerie, pour retenir ce qui fait gagner du temps à une association tunisienne — en particulier au téléphone. Décembre 2026.</p>
+</header>
+<main>
+
+<h2>Les outils étudiés</h2>
+<div class="grille">
+  <div class="carte"><h3>Odoo Comptabilité</h3><div class="type">ERP modulaire, open source (édition communautaire)</div>
+    <ul><li>Lecture automatique des factures fournisseurs (OCR)</li><li>Rapprochement bancaire assisté</li><li>Application mobile, notes de frais en photo</li></ul><span class="pastille">Lourd à paramétrer pour une petite association</span></div>
+  <div class="carte"><h3>Sage (Sage 50, Sage Compta)</h3><div class="type">Logiciel comptable, très présent au Maghreb</div>
+    <ul><li>Plan comptable et états normalisés</li><li>Déclarations fiscales assistées</li><li>Experts-comptables habitués</li></ul><span class="pastille">Pensé pour le comptable, pas pour le trésorier bénévole</span></div>
+  <div class="carte"><h3>QuickBooks Online</h3><div class="type">Comptabilité en ligne (Intuit)</div>
+    <ul><li>Photo de reçu → dépense saisie</li><li>Catégorisation automatique des opérations</li><li>Relances de factures par e-mail</li></ul><span class="pastille">Fiscalité tunisienne absente</span></div>
+  <div class="carte"><h3>Zoho Books</h3><div class="type">Comptabilité en ligne, gamme Zoho</div>
+    <ul><li>Factures récurrentes et relances automatiques</li><li>Portail client</li><li>Scan de reçus dans l'application mobile</li></ul><span class="pastille">Abonnement, données hors de Tunisie</span></div>
+  <div class="carte"><h3>Xero</h3><div class="type">Comptabilité en ligne</div>
+    <ul><li>Rapprochement bancaire au glisser</li><li>Tableau de bord de trésorerie clair</li><li>Application mobile soignée</li></ul><span class="pastille">Banques tunisiennes non connectées</span></div>
+  <div class="carte"><h3>Pennylane</h3><div class="type">Comptabilité et pré-comptabilité (France)</div>
+    <ul><li>Justificatif rattaché à chaque transaction</li><li>Collecte des factures par photo</li><li>Collaboration trésorier ↔ comptable</li></ul><span class="pastille">Cadre fiscal français</span></div>
+  <div class="carte"><h3>Agicap</h3><div class="type">Pilotage de trésorerie</div>
+    <ul><li>Prévisionnel de trésorerie par scénarios</li><li>Catégories et seuils d'alerte</li><li>Lecture très visuelle des flux</li></ul><span class="pastille">Destiné aux PME, pas aux associations</span></div>
+  <div class="carte"><h3>AssoConnect · Paheko</h3><div class="type">Gestion associative (cloud · open source)</div>
+    <ul><li>Adhésions et cotisations reliées aux reçus</li><li>Reçus fiscaux de dons</li><li>Comptabilité simplifiée pour bénévoles</li></ul><span class="pastille">Droit associatif français</span></div>
+</div>
+
+<h2>Comparaison des fonctions</h2>
+<div class="defile">
+<table>
+  <thead><tr><th>Fonction</th><th>Odoo</th><th>Sage</th><th>QuickBooks</th><th>Zoho</th><th>Xero</th><th>Pennylane</th><th>Agicap</th><th>AssoConnect</th></tr></thead>
+  <tbody>
+    <tr><td>Photo de justificatif</td><td class="oui">●</td><td class="non">–</td><td class="oui">●</td><td class="oui">●</td><td class="oui">●</td><td class="oui">●</td><td class="non">–</td><td class="partiel">◐</td></tr>
+    <tr><td>Lecture automatique (OCR)</td><td class="oui">●</td><td class="partiel">◐</td><td class="oui">●</td><td class="oui">●</td><td class="partiel">◐</td><td class="oui">●</td><td class="non">–</td><td class="non">–</td></tr>
+    <tr><td>Rapprochement bancaire</td><td class="oui">●</td><td class="oui">●</td><td class="oui">●</td><td class="oui">●</td><td class="oui">●</td><td class="oui">●</td><td class="partiel">◐</td><td class="partiel">◐</td></tr>
+    <tr><td>Relances de factures</td><td class="oui">●</td><td class="partiel">◐</td><td class="oui">●</td><td class="oui">●</td><td class="oui">●</td><td class="partiel">◐</td><td class="non">–</td><td class="non">–</td></tr>
+    <tr><td>Budget prévisionnel suivi</td><td class="partiel">◐</td><td class="partiel">◐</td><td class="partiel">◐</td><td class="partiel">◐</td><td class="partiel">◐</td><td class="partiel">◐</td><td class="oui">●</td><td class="partiel">◐</td></tr>
+    <tr><td>Cotisations et reçus d'adhérents</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="oui">●</td></tr>
+    <tr><td>Fiscalité tunisienne (TVA, RS, timbre)</td><td class="partiel">◐</td><td class="oui">●</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td></tr>
+    <tr><td>Sans abonnement ni service tiers</td><td class="partiel">◐</td><td class="partiel">◐</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td><td class="non">–</td></tr>
+    <tr class="nous"><td>Trésorerie (cette application)</td><td colspan="8">Photo, OCR sur l'appareil, rapprochement par relevé CSV, opérations récurrentes, relances, budget suivi, cotisations et reçus, TVA/RS/timbre tunisiens, registres légaux (décret-loi 2011-88), sans service tiers</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="note">● complet · ◐ partiel ou par module payant · – absent. Synthèse établie d'après les fonctions publiques des éditeurs ; à revérifier sur leurs sites avant toute décision d'achat.</p>
+
+<h2>Ce que la Trésorerie reprend — surtout au téléphone</h2>
+<div class="carte" style="display:grid;gap:14px">
+  <div class="idee"><div class="prio p1">1</div><div><b>Photographier la pièce, elle se redresse et devient un PDF</b> <span class="etat fait">· fait</span><br><span class="note">Comme QuickBooks, Zoho, Pennylane — mais calculé sur l'appareil, sans envoi.</span></div></div>
+  <div class="idee"><div class="prio p1">2</div><div><b>Lire la facture d'un fournisseur et préremplir sa saisie</b> <span class="etat fait">· fait</span><br><span class="note">Comme Odoo ou Pennylane ; ici l'OCR tourne dans le navigateur, la facture reste l'original.</span></div></div>
+  <div class="idee"><div class="prio p1">3</div><div><b>Installer l'application sur l'écran d'accueil</b> <span class="etat fait">· fait</span><br><span class="note">Application web installable, sans magasin d'applications.</span></div></div>
+  <div class="idee"><div class="prio p1">4</div><div><b>Joindre la photo de la pièce au moment de saisir une opération</b> <span class="etat fait">· fait</span><br><span class="note">Le réflexe Pennylane : une transaction = son justificatif, dès la saisie.</span></div></div>
+  <div class="idee"><div class="prio p2">5</div><div><b>Relancer un client en retard en un clic</b> <span class="etat fait">· fait</span><br><span class="note">E-mail ou WhatsApp pré-rédigé (liens locaux, sans service d'envoi).</span></div></div>
+  <div class="idee"><div class="prio p2">6</div><div><b>Rapprochement bancaire par import du relevé (CSV)</b> <span class="etat fait">· fait</span><br><span class="note">Les banques tunisiennes exportent un CSV ; pas de connexion directe nécessaire.</span></div></div>
+  <div class="idee"><div class="prio p3">7</div><div><b>Opérations récurrentes proposées chaque mois</b> <span class="etat fait">· fait</span><br><span class="note">Loyer, assurance, abonnements : une confirmation au lieu d'une saisie.</span></div></div>
+</div>
+
+<h2>Contexte tunisien</h2>
+<div class="grille">
+  <div class="carte"><h3>Obligations des associations</h3>
+    <ul><li>Décret-loi n° 2011-88 : registres des membres, des dons et aides, comptabilité tenue</li><li>Publication des états financiers et des aides reçues</li><li>Commissaire aux comptes au-delà de certains seuils de ressources</li></ul></div>
+  <div class="carte"><h3>Fiscalité au quotidien</h3>
+    <ul><li>TVA (taux usuels 7, 13, 19 %), timbre fiscal sur facture</li><li>Retenue à la source sur honoraires et prestations</li><li>Quittance remise par la recette des finances au paiement</li></ul></div>
+  <div class="carte"><h3>Plateforme TEJ (retenue à la source)</h3>
+    <ul><li>Déclaration et certificats de retenue à la source passent par la plateforme électronique de l'administration</li><li>Piste d'intégration : exporter depuis la Trésorerie les retenues du mois au format attendu par la plateforme, pour un dépôt sans ressaisie</li><li>À cadrer avec la documentation officielle avant développement (format, authentification)</li></ul></div>
+</div>
+<p class="note">Les états financiers publiés par des associations tunisiennes serviront de jeux d'essai réalistes (structure des postes, ordres de grandeur) ; ils n'ont pas été téléchargés dans cette étape.</p>
+
+<h2>« Facture reçue » ou « facture réceptionnée » ?</h2>
+<div class="carte">
+  <p style="margin:0">Les deux se disent. En comptabilité, la paire usuelle est <b>factures émises</b> (ventes, clients) / <b>factures reçues</b> (achats, fournisseurs) — c'est le terme des registres et des logiciels. « Réceptionner » désigne plutôt l'acte : la facture est réceptionnée, contrôlée, puis enregistrée. L'application garde donc <b>« facture reçue »</b>, et parle de <b>réception</b> pour les bons de commande (marchandise réceptionnée).</p>
+</div>
+
+<h2>Où en est l'application</h2>
+<div class="carte">
+  <div>Couverture des fonctions comparées <b>7 / 8</b></div>
+  <div class="barre"><span style="width:87%"></span></div>
+  <p class="note" style="margin:8px 0 0">Rapprochement bancaire par import de relevé : fait. Quittance de dépôt photographiée et jointe à la déclaration : fait.</p>
+</div>
+
+</main>
+</body>
+</html>

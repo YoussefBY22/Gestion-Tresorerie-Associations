@@ -9,6 +9,7 @@ import {
 } from "@/modules/tresorerie/services/facturation-projet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { nombreDT } from "@/lib/montants";
 
 /**
  * Nouvelle facture — le montant vient du projet, il ne se retrouve pas.
@@ -31,7 +32,7 @@ export type ProjetAFacturer = {
 };
 
 function dt(montant: number): string {
-  return `${montant.toFixed(3).replace(".", ",")} DT`;
+  return `${nombreDT(montant)} DT`;
 }
 
 export function FormulaireFacture({

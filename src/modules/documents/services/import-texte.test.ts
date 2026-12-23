@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { htmlVersFlux, texteBrut } from "./import-texte";
 
 describe("texteBrut", () => {
+  it("ne reconstitue pas une balise à partir de fragments imbriqués", () => {
+    expect(texteBrut("<scr<b>ipt>alert(1)</script>")).not.toMatch(/<script/i);
+  });
+
+  it("ne décode pas deux fois : « &amp;lt; » reste le texte « &lt; »", () => {
+    expect(texteBrut("a &amp;lt; b &lt; c &amp; d")).toBe("a &lt; b < c & d");
+  });
+
   it("retire les balises et garde le texte", () => {
     expect(texteBrut("<p>Un <strong>mot</strong> en gras</p>")).toBe(
       "Un mot en gras"

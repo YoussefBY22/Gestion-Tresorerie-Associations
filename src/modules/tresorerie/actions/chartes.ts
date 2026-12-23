@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Types } from "mongoose";
 import { z } from "zod";
+import { typeReel } from "@/lib/type-fichier";
 import { connectDb } from "@/lib/db";
 import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
@@ -174,9 +175,15 @@ export async function deposerLogoCharte(formData: FormData) {
   if (!charte) throw new Error("Modèle introuvable.");
 
   const octets = new Uint8Array(await fichier.arrayBuffer());
+  // Type lu dans le contenu, pas celui déclaré : un SVG porteur de script
+  // ne doit pas pouvoir passer pour un logo.
+  const typeLogo = typeReel(octets);
+  if (!typeLogo || !typeLogo.startsWith("image/")) {
+    throw new Error("Logo refusé : formats acceptés PNG, JPEG ou WebP.");
+  }
   const { fichierId } = await enregistrerFichier(fichier.name, octets, {
     usage: "logo-charte",
-    contentType: fichier.type,
+    contentType: typeLogo,
   });
 
   const ancien = charte.logoFichierId;

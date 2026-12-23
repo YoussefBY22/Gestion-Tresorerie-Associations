@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FileDown, Lock, LockOpen, Trash2, Wallet } from "lucide-react";
 import type { Types } from "mongoose";
@@ -36,7 +37,6 @@ import {
 } from "@/modules/tresorerie/actions/budget-previsionnel";
 import { supprimerDocumentTresorerie } from "@/modules/tresorerie/actions/recus";
 import { GrilleBudget } from "@/modules/tresorerie/components/grille-budget";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { FormulaireConfirme } from "@/components/ui/formulaire-confirme";
 import { BlocRepliable } from "@/components/ui/bloc-repliable";
 import { PageHeader } from "@/components/ui/page-header";
@@ -46,13 +46,15 @@ import { Input } from "@/components/ui/input";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
 import { EmptyState } from "@/components/ui/empty-state";
+import { dt } from "@/lib/montants";
 
 export const dynamic = "force-dynamic";
 
 const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 
+/** Toujours trois décimales : le même formateur que le reste de l'application. */
 function formaterDT(n: number): string {
-  return `${n.toLocaleString("fr-FR", { maximumFractionDigits: 3 })} DT`;
+  return dt(n);
 }
 
 /** « Août 2025 » → « Août 25 » : la grille manque déjà de place. */
@@ -172,20 +174,24 @@ export default async function BudgetPrevisionnelPage() {
 
   if (erreurDb) {
     return (
-      <div className="mx-auto max-w-6xl">
+      <div>
         <AlerteDb erreur={erreurDb} />
       </div>
     );
   }
   if (!mandat) {
     return (
-      <div className="mx-auto max-w-6xl">
-        <PageHeader title="Budget prévisionnel" />
-        <NavTresorerie actif="/tresorerie/budget" />
+      <div>
+        <PageHeader title="Budget" />
         <EmptyState
           icon={<Wallet size={28} />}
-          title="Aucun mandat actif"
-          description="Le budget prévisionnel se rattache au mandat en cours."
+          title="Aucun exercice actif"
+          description="Ouvrez un exercice pour préparer son budget."
+          action={
+            <Link href="/admin/mandats">
+              <Button size="sm">Ouvrir un exercice</Button>
+            </Link>
+          }
         />
       </div>
     );
@@ -222,22 +228,40 @@ export default async function BudgetPrevisionnelPage() {
   return (
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
-        title="Budget prévisionnel"
-        description={`${mandat.annee} — postes de charges et de recettes, chiffrés mois par mois.`}
+        title="Budget"
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            Exercice {mandat.annee} ·{" "}
+            {budget && verrouille ? (
+              <span
+                className="inline-flex items-center gap-1 text-warning"
+                title="AG d'ouverture tenue : une modification passe par une demande."
+              >
+                <Lock size={12} aria-hidden /> Verrouillé
+              </span>
+            ) : (
+              <span
+                className="inline-flex items-center gap-1"
+                title="L'AG d'ouverture n'a pas encore été tenue : le budget se modifie librement."
+              >
+                <LockOpen size={12} aria-hidden /> Modifiable
+              </span>
+            )}
+          </span>
+        }
         actions={
           budget ? (
             <form action={emettreBudgetPdf}>
-              <Button size="sm" type="submit">
+              <Button size="sm" type="submit" variant="outline">
                 <FileDown size={14} /> Exporter en PDF
               </Button>
             </form>
           ) : undefined
         }
       />
-      <NavTresorerie actif="/tresorerie/budget" />
 
       {!budget ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <EmptyState
             icon={<Wallet size={28} />}
             title="Aucun budget pour cet exercice"
@@ -292,18 +316,7 @@ export default async function BudgetPrevisionnelPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
-              label="Statut du budget"
-              value={verrouille ? "Verrouillé" : "Modifiable"}
-              icon={verrouille ? <Lock size={20} /> : <LockOpen size={20} />}
-              hint={
-                verrouille
-                  ? "AG d'ouverture tenue — passez par une demande pour le modifier"
-                  : "L'AG d'ouverture n'a pas encore été tenue"
-              }
-              className={verrouille ? "border-warning" : "border-success"}
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Solde de trésorerie à l'ouverture"
               value={formaterDT(budget.soldeInitial)}
@@ -312,31 +325,22 @@ export default async function BudgetPrevisionnelPage() {
               label="Total recettes prévues"
               value={formaterDT(prevuRecettes)}
               hint={`${formaterDT(realiseRecettes)} encaissés à ce jour`}
-              className="border-success"
             />
             <StatCard
               label="Total charges prévues"
               value={formaterDT(prevuCharges)}
               hint={`${formaterDT(realiseCharges)} dépensés à ce jour`}
-              className="border-danger"
             />
             <StatCard
               label="Respect du budget prévisionnel"
               value={respect ? `${respect.global} %` : "—"}
               hint={
                 respect
-                  ? `Recettes ${respect.recettes ?? "—"} % · charges ${respect.charges ?? "—"} % — rapporté au temps écoulé`
+                  ? `Recettes ${respect.recettes ?? "—"} % · charges ${respect.charges ?? "—"} %`
                   : "Rien de budgété ni de réalisé pour l'instant"
               }
-              className={
-                !respect
-                  ? ""
-                  : respect.global >= 80
-                    ? "border-success"
-                    : respect.global >= 60
-                      ? "border-warning"
-                      : "border-danger"
-              }
+              principale
+              alerte={Boolean(respect && respect.global < 60)}
             />
           </div>
 
@@ -498,9 +502,7 @@ export default async function BudgetPrevisionnelPage() {
             </BlocRepliable>
           </div>
 
-          <h2 className="mt-8 mb-4 text-center text-lg font-semibold">
-            Modification du budget prévisionnel
-          </h2>
+          <h2 className="mb-3 mt-8 text-base font-semibold">Budget mois par mois</h2>
 
           {/* Grille mensuelle, section par section */}
           <div className="space-y-6">
@@ -508,27 +510,25 @@ export default async function BudgetPrevisionnelPage() {
               const depense = section.sens === "DEPENSE";
               return (
                 <Card key={section.code} className="overflow-hidden">
-                  {/*
-                    Rouge « dépense » et vert « recette », posés en dur et
-                    **indépendants de la couleur de la structure** : ils
-                    disent un sens comptable, pas une marque. Changer la
-                    couleur principale ne doit pas faire passer les dépenses
-                    pour des recettes.
-
-                    En dur plutôt que par les jetons `danger` / `success` :
-                    ce sont des bandeaux pleins portant du texte blanc, ils
-                    doivent garder la même densité en clair comme en sombre,
-                    alors que ces jetons s'éclaircissent en thème sombre pour
-                    rester lisibles en *texte* — ce qui délaverait le bandeau.
-                  */}
-                  <div
-                    className="px-4 py-2.5 text-center text-sm font-bold text-white"
-                    style={{ backgroundColor: depense ? "#9b2c2c" : "#1f7a3d" }}
-                  >
-                    {LIBELLES_SECTION_BUDGET[section.code]}
-                    <span className="ml-2 font-medium opacity-80">
-                      {"· "}
-                      {depense ? "Dépense" : "Recette"}
+                  {/* Le sens comptable se lit à la pastille, pas à un bandeau
+                      rouge ou vert plein : le bandeau reprenait une couleur
+                      de l'ancienne charte et écrasait la page. */}
+                  <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+                    <span
+                      aria-hidden
+                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${depense ? "bg-danger" : "bg-success"}`}
+                    />
+                    <h3 className="text-sm font-semibold">{LIBELLES_SECTION_BUDGET[section.code]}</h3>
+                    <span className="text-xs text-muted-foreground">{depense ? "Dépense" : "Recette"}</span>
+                    <span
+                      className={`ml-auto whitespace-nowrap text-sm font-semibold tabular-nums ${depense ? "text-danger" : "text-success"}`}
+                    >
+                      {formaterDT(
+                        section.lignes.reduce(
+                          (s, l) => s + (l.valeursMensuelles ?? []).reduce((a, v) => a + (v ?? 0), 0),
+                          0
+                        )
+                      )}
                     </span>
                   </div>
                   <CardContent className="pt-4">
@@ -611,7 +611,7 @@ export default async function BudgetPrevisionnelPage() {
           </Card>
 
           {/* Exports et versions */}
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>Exports PDF ({exports.length})</CardTitle>

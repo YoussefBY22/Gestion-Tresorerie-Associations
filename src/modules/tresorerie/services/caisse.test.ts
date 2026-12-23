@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   comptePourMode,
   feuilleDeCompte,
+  lienPiece,
   soldesMensuels,
   soldesParCompte,
   soldeBancaireRetenu,
@@ -216,5 +217,32 @@ describe("solde bancaire retenu", () => {
 
   it("accepte un compte à découvert", () => {
     expect(soldeBancaireRetenu(50, { solde: -30 }).valeur).toBe(-30);
+  });
+});
+
+describe("lienPiece", () => {
+  it("ouvre d'abord le PDF joint à la saisie", () => {
+    expect(lienPiece({ justificatifRef: "P-1", categorie: "Dons", piece: "/api/tresorerie/flux/1/piece" })?.href).toBe(
+      "/api/tresorerie/flux/1/piece"
+    );
+  });
+
+  it("ouvre une adresse web telle quelle", () => {
+    expect(lienPiece({ justificatifRef: "https://drive.example/p.pdf", categorie: "Fournitures" })).toEqual({
+      href: "https://drive.example/p.pdf",
+      externe: true,
+      titre: "Ouvrir la pièce",
+    });
+  });
+
+  it("mène au registre pour un don ou une cotisation", () => {
+    expect(lienPiece({ justificatifRef: "R-12", categorie: "Dons" })?.href).toBe("/tresorerie/registres/dons");
+    expect(lienPiece({ justificatifRef: "", categorie: "Cotisations" })?.href).toBe("/tresorerie/registres/cotisations");
+  });
+
+  it("mène à la facture ou à l'opération", () => {
+    expect(lienPiece({ justificatifRef: "F-002", categorie: "Prestations", facture: "abc" })?.href).toBe("/tresorerie/factures?q=F-002");
+    expect(lienPiece({ justificatifRef: "P3-0085", categorie: "Fournitures" })?.href).toBe("/tresorerie/flux?q=P3-0085");
+    expect(lienPiece({ justificatifRef: "", categorie: "Fournitures" })).toBeNull();
   });
 });

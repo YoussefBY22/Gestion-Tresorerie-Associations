@@ -18,7 +18,6 @@ import {
 } from "@/modules/tresorerie/actions/modeles-canevas";
 import { modelesParCategorie } from "@/modules/tresorerie/services/modeles-tresorerie";
 import { CanevasEditeur } from "@/modules/tresorerie/components/canevas-editeur";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -72,7 +71,8 @@ export default async function EditionModelePage({
     <div className="mx-auto max-w-[1500px]">
       <PageHeader
         title={modele.nom}
-        description="Posez les blocs à la souris. Les champs entre accolades se remplissent à l'émission ; la référence et sa numérotation, elles, restent à l'application."
+        aide="Les champs entre accolades se remplissent à l'émission."
+        retour={{ href: "/tresorerie/documentation/modeles", libelle: "Modèles" }}
         actions={
           <Link href="/tresorerie/documentation/modeles">
             <Button size="sm">
@@ -81,7 +81,6 @@ export default async function EditionModelePage({
           </Link>
         }
       />
-      <NavTresorerie actif="/tresorerie/documentation" />
 
       {familleRattachee ? null : (
         <p
@@ -116,7 +115,7 @@ export default async function EditionModelePage({
           <CardHeader>
             <CardTitle>Réglages du modèle</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-6 lg:grid-cols-[1fr_320px]">
+          <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             <form action={majReglagesModele} className="space-y-3">
               <input type="hidden" name="modeleId" value={modeleId} />
               <label className="block text-xs text-muted-foreground">
@@ -140,10 +139,10 @@ export default async function EditionModelePage({
                   l&apos;application. Une même famille ne peut appartenir qu&apos;à un
                   seul modèle.
                 </p>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {paquets.map((paquet) => (
                     <div key={paquet.categorie}>
-                      <p className="text-xs font-medium uppercase text-muted-foreground">
+                      <p className="text-xs font-medium text-muted-foreground">
                         {paquet.libelle}
                       </p>
                       {paquet.modeles.map((m) => (

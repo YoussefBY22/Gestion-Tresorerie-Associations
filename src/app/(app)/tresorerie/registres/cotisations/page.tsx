@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Banknote } from "lucide-react";
+import { Banknote } from "lucide-react";
 import type { Types } from "mongoose";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
@@ -9,17 +8,15 @@ import { exigerModuleActif } from "@/lib/autorisation";
 import { MandatModel, MembreModel } from "@/modules/core/models";
 import { CotisationModel } from "@/modules/base/models";
 import { DocumentModel } from "@/modules/documents/models";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import {
   TableauCotisations,
   type LigneCotisation,
 } from "@/modules/tresorerie/components/tableau-cotisations";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
 import { EmptyState } from "@/components/ui/empty-state";
+import { dt } from "@/lib/montants";
 
 export const dynamic = "force-dynamic";
 
@@ -126,61 +123,53 @@ export default async function RegistreCotisationsPage() {
   const enAttente = lignes.filter((l) => !l.payee).length;
   const sansCin = lignes.filter((l) => !l.cin).length;
 
+  const incompletes = lignes.filter(
+    (l) => !l.cin || !l.nationalite || !l.dateNaissanceISO || !l.profession || !l.adresse
+  ).length;
+
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Registre des cotisations"
-        description="Cotisations du mandat, distinctes du brouillard de caisse. Chaque ligne se corrige sur place — c'est le registre légal des adhérents."
-        actions={
-          <Link href="/tresorerie/registres">
-            <Button size="sm">
-              <ArrowLeft size={14} /> Registres
-            </Button>
-          </Link>
-        }
+        aide="Le registre légal des adhérents (décret-loi 2011-88), distinct de la caisse. Chaque ligne se corrige sur place."
+        retour={{ href: "/tresorerie/registres", libelle: "Registres" }}
       />
-      <NavTresorerie actif="/tresorerie/registres" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
-              label="Cotisations enregistrées"
-              value={lignes.length}
-              icon={<Banknote size={20} />}
+              label="Encaissé"
+              value={dt(totalPaye)}
+              hint={`${lignes.length - enAttente} cotisation${lignes.length - enAttente > 1 ? "s" : ""}`}
+              icon={<Banknote size={18} />}
+              principale
             />
-            <StatCard
-              label="Total encaissé"
-              value={`${totalPaye.toLocaleString("fr-FR")} DT`}
-            />
+            <StatCard label="Adhérents" value={lignes.length} />
             <StatCard
               label="En attente"
               value={enAttente}
-              className={enAttente > 0 ? "border-warning" : ""}
+              hint={enAttente ? "Paiement non reçu" : "Tous à jour"}
+              alerte={enAttente > 0}
             />
             <StatCard
-              label="Sans CIN"
-              value={sansCin}
-              hint={sansCin > 0 ? "À compléter au registre" : "Registre complet"}
-              className={sansCin > 0 ? "border-danger" : ""}
+              label="Identité à compléter"
+              value={incompletes}
+              hint={sansCin ? `dont ${sansCin} sans CIN` : "CIN toutes renseignées"}
             />
           </div>
 
-          <Card className="mt-6">
-            <CardContent className="pt-6">
-              {lignes.length === 0 ? (
-                <EmptyState
-                  icon={<Banknote size={28} />}
-                  title="Aucune cotisation enregistrée"
-                  description="Les cotisations encaissées au journal des flux ou par appel RH arrivent ici."
-                />
-              ) : (
-                <TableauCotisations lignes={lignes} peutEcrire={peutEcrire} />
-              )}
-            </CardContent>
-          </Card>
+          {lignes.length === 0 ? (
+            <EmptyState
+              icon={<Banknote size={28} />}
+              title="Aucune cotisation enregistrée"
+              description="Les cotisations encaissées au journal arrivent ici."
+            />
+          ) : (
+            <TableauCotisations lignes={lignes} peutEcrire={peutEcrire} />
+          )}
         </>
       )}
     </div>

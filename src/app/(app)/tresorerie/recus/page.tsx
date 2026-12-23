@@ -16,7 +16,6 @@ import {
 import { DocumentModel, SequenceModel } from "@/modules/documents/models";
 import { genererRecuCotisation } from "@/modules/documents/actions/documents";
 import { creerTypeRecu } from "@/modules/tresorerie/actions/recus";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,8 +37,12 @@ import {
   type FamilleRecu,
 } from "@/modules/tresorerie/services/familles-recus";
 import { StatCard } from "@/components/ui/stat-card";
+import { ListeProgressive } from "@/components/ui/liste-progressive";
+import { Aide } from "@/components/ui/aide";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
 import { AlerteDb } from "@/components/ui/alerte-db";
 import { EmptyState } from "@/components/ui/empty-state";
+import { nombreDT } from "@/lib/montants";
 
 export const dynamic = "force-dynamic";
 
@@ -181,6 +184,8 @@ export default async function RecusPage() {
       const fluxAEmettre: ItemAEmettre[] = flux
         .filter(
           (f) =>
+            // Le règlement d'une facture a déjà sa pièce numérotée : la facture.
+            !f.facture &&
             !docParFlux.has(String(f._id)) &&
             !fluxCouvertsParCotisation.has(String(f._id))
         )
@@ -262,7 +267,7 @@ export default async function RecusPage() {
               operation?.tiers ??
               d.titre.split(" — ").slice(1).join(" — ") ??
               d.titre,
-            detail: `${montant.toFixed(3).replace(".", ",")} DT${
+            detail: `${nombreDT(montant)} DT${
               date ? ` · ${new Date(date).toLocaleDateString("fr-FR")}` : ""
             }`,
             montant,
@@ -311,21 +316,19 @@ export default async function RecusPage() {
     <div>
       <PageHeader
         title="Reçus"
-        description={`Cotisations, dons, ventes, jobs et intégrations : chaque encaissement donne droit à un reçu numéroté. Sur le drive, cela voulait dire dupliquer un PowerPoint et renuméroter à la main — environ 250 fois par mandat.${
-          annee ? ` Mandat ${annee}.` : ""
-        }`}
+        meta={annee ? `Exercice ${annee}` : undefined}
+        aide="Chaque encaissement donne droit à un reçu numéroté : cotisation, don, vente, participation."
       />
-      <NavTresorerie actif="/tresorerie/recus" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : (
         <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               label="Cotisations encaissées"
               value={nbCotisations}
-              hint={`${totalCotisations.toFixed(3).replace(".", ",")} DT`}
+              hint={`${nombreDT(totalCotisations)} DT`}
               icon={<ReceiptText className="h-5 w-5" />}
             />
             <StatCard
@@ -334,23 +337,25 @@ export default async function RecusPage() {
               hint={
                 brouillons.length
                   ? `${brouillons.length} en attente de remise`
-                  : "Tout est parti"
+                  : remis.length
+                    ? "Tous remis"
+                    : "Aucun reçu établi"
               }
             />
             <StatCard
               label="Reçus à émettre"
               value={aEmettre.length}
-              hint={aEmettre.length ? "Action requise" : "Rien à faire"}
-              className={aEmettre.length ? "border-warning" : ""}
+              hint={aEmettre.length ? "À traiter" : "Rien à faire"}
+              principale={aEmettre.length > 0}
             />
             <StatCard
               label="Encaissements au journal"
               value={nbEncaissements}
-              hint="Cotisations, dons, ventes, jobs, intégrations"
+              hint="Toutes catégories"
             />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>
@@ -358,14 +363,21 @@ export default async function RecusPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                {aEmettre.length === 0 ? (
-                  <EmptyState
-                    icon={<ReceiptText className="h-6 w-6" />}
-                    title="Tous les reçus sont émis"
-                    description="Chaque somme encaissée a sa pièce numérotée."
-                  />
-                ) : (
-                  aEmettre.map((item) =>
+                <ListeProgressive
+                  placeholder="Rechercher un tiers, une catégorie"
+                  vide={
+                    <EmptyState
+                      icon={<ReceiptText className="h-6 w-6" />}
+                      title="Tous les reçus sont émis"
+                    />
+                  }
+                  elements={aEmettre.map((item) => ({
+                    cle: item.genre === "FLUX" ? item.flux.fluxId : item.cotisation.cotisationId,
+                    texte:
+                      item.genre === "FLUX"
+                        ? `${item.flux.tiers} ${item.flux.categorie} ${item.flux.montant}`
+                        : `${item.cotisation.nom} cotisation ${item.cotisation.montant}`,
+                    contenu:
                     item.genre === "FLUX" ? (
                       <CarteEncaissement
                         key={item.flux.fluxId}
@@ -403,15 +415,16 @@ export default async function RecusPage() {
                                 </option>
                               ))}
                             </select>
-                            <Button type="submit" size="sm">
+                            <Button type="submit" size="sm" variant="outline">
                               Générer le reçu
                             </Button>
                           </form>
                         ) : null}
                       </CarteCotisation>
                     )
-                  )
-                )}
+                  ,
+                  }))}
+                />
               </CardContent>
             </Card>
 
@@ -436,7 +449,7 @@ export default async function RecusPage() {
                 */}
                 {brouillons.length > 0 ? (
                   <section className="space-y-2">
-                    <h3 className="text-xs font-medium uppercase text-muted-foreground">
+                    <h3 className="text-xs font-medium text-muted-foreground">
                       Pas encore remis ({brouillons.length})
                     </h3>
                     {brouillons.map((r) => (
@@ -451,7 +464,7 @@ export default async function RecusPage() {
 
                 {remis.length > 0 ? (
                   <section className="space-y-2">
-                    <h3 className="text-xs font-medium uppercase text-muted-foreground">
+                    <h3 className="text-xs font-medium text-muted-foreground">
                       Remis ({remis.length})
                     </h3>
                     {remis.map((r) => (
@@ -471,7 +484,7 @@ export default async function RecusPage() {
                 */}
                 {recusAnnules.length > 0 ? (
                   <details className="rounded-lg border border-border px-3 py-2">
-                    <summary className="cursor-pointer text-xs font-medium uppercase text-muted-foreground">
+                    <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
                       Annulés ({recusAnnules.length})
                     </summary>
                     <div className="mt-2 space-y-2">
@@ -489,56 +502,47 @@ export default async function RecusPage() {
             </Card>
           </div>
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Familles de reçus ({familles.length})</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="mb-3 text-xs text-muted-foreground">
-                  Ce que la JE encaisse, et la série de numéros de chaque
-                  famille. L&apos;intitulé se renomme librement ; le code entre
-                  dans la référence et se verrouille dès le premier reçu émis.
-                  Supprimer une famille la retire des choix — elle part à la
-                  corbeille — sans toucher aux reçus déjà établis.
-                </p>
-                <FamillesRecus familles={familles} peutEcrire={peutEmettre} />
-              </CardContent>
-            </Card>
-
-            {peutEmettre ? (
-              <Card className="h-fit">
-                <CardHeader>
-                  <CardTitle>Déclarer une famille</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <form action={creerTypeRecu} className="space-y-3">
-                    <Input
-                      name="libelle"
-                      required
-                      placeholder="Intitulé (ex. Tombola)"
-                    />
-                    <Input
-                      name="code"
-                      required
-                      pattern="[A-Za-z]{2,10}"
-                      placeholder="Code de référence (ex. TOMBOLA)"
-                    />
-                    <Button type="submit" size="sm" className="w-full">
-                      <Plus className="h-4 w-4" /> Déclarer la famille
+          <Card className="mt-6">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+              <CardTitle className="flex items-center gap-1.5">
+                Familles de reçus ({familles.length})
+                <Aide texte="Chaque famille a sa série de numéros. L'intitulé se renomme librement ; le code entre dans la référence et se verrouille dès le premier reçu émis. Supprimer une famille la retire des choix sans toucher aux reçus déjà établis." />
+              </CardTitle>
+              {peutEmettre ? (
+                <BoutonPanneau
+                  libelle="Nouvelle famille"
+                  titre="Nouvelle famille de reçus"
+                  variante="outline"
+                >
+                  <form action={creerTypeRecu} className="space-y-4">
+                    <label className="block space-y-1.5 text-sm">
+                      <span className="font-medium">Intitulé</span>
+                      <Input name="libelle" required placeholder="Tombola" />
+                    </label>
+                    <label className="block space-y-1.5 text-sm">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        Code de référence
+                        <Aide texte="Deux à dix lettres. Le code ouvre sa propre série, par exemple RC001-TOMBOLA-2627." />
+                      </span>
+                      <Input
+                        name="code"
+                        required
+                        pattern="[A-Za-z]{2,10}"
+                        placeholder="TOMBOLA"
+                        className="font-mono uppercase"
+                      />
+                    </label>
+                    <Button type="submit" className="w-full">
+                      <Plus className="h-4 w-4" /> Créer la famille
                     </Button>
-                    <p className="text-xs text-muted-foreground">
-                      Les familles du catalogue couvrent l&apos;essentiel ;
-                      déclarez-en une quand un encaissement récurrent
-                      n&apos;y entre pas — un JeBex, une tombola. Le code devient
-                      un morceau de la référence et ouvre sa propre série :{" "}
-                      <span className="font-mono">RC001-TOMBOLA-2627</span>.
-                    </p>
                   </form>
-                </CardContent>
-              </Card>
-            ) : null}
-          </div>
+                </BoutonPanneau>
+              ) : null}
+            </CardHeader>
+            <CardContent>
+              <FamillesRecus familles={familles} peutEcrire={peutEmettre} />
+            </CardContent>
+          </Card>
         </>
       )}
     </div>

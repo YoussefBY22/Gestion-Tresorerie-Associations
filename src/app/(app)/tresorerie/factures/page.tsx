@@ -7,14 +7,12 @@ import { MandatModel } from "@/modules/core/models";
 import {
   AvoirModel,
   FactureModel,
+  FicheClientModel,
   MODES_PAIEMENT,
 } from "@/modules/tresorerie/models";
 import { ClientModel, ProjetModel } from "@/modules/base/models";
 import { DocumentModel } from "@/modules/documents/models";
-import {
-  AvoirsFacture,
-  type FacturePourAvoir,
-} from "@/modules/tresorerie/components/avoirs-facture";
+import { type FacturePourAvoir } from "@/modules/tresorerie/components/avoirs-facture";
 import {
   FormulaireFacture,
   type ProjetAFacturer,
@@ -24,25 +22,28 @@ import {
   type ClientConnu,
 } from "@/modules/tresorerie/components/nouvelle-affaire";
 import { etatFacturationProjet } from "@/modules/tresorerie/services/facturation-projet";
-import { encaisserFacture } from "@/modules/tresorerie/actions/tresorerie";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import {
   TableFactures,
   type FactureLigne,
 } from "@/modules/tresorerie/components/table-factures";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { StatCard } from "@/components/ui/stat-card";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
+import { dt } from "@/lib/montants";
+import { lienEmail, lienWhatsApp } from "@/lib/liens-contact";
+import { getParametre } from "@/modules/core/services/parametrage";
 import { AlerteDb } from "@/components/ui/alerte-db";
 
 export const dynamic = "force-dynamic";
 
 const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 
-export default async function FacturesPage() {
+export default async function FacturesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
   const session = await auth();
   if (!session?.user) redirect("/login");
   if (!can(session.user.roles, "tresorerie", "lire")) redirect("/");
@@ -58,7 +59,7 @@ export default async function FacturesPage() {
     emission: Date;
     echeance: Date;
     statut: string;
-    projet: { nom: string } | null;
+    projet: { _id?: unknown; nom: string; client?: { organisation?: string } | null } | null;
   }[] = [];
   let projets: { _id: unknown; nom: string; caSigne?: number | null }[] = [];
   let projetsAFacturer: ProjetAFacturer[] = [];
@@ -76,7 +77,11 @@ export default async function FacturesPage() {
     if (mandatActif) {
       factures = (await FactureModel.find({ mandat: mandatActif._id })
         .sort({ emission: -1 })
-        .populate("projet", "nom")
+        .populate({
+          path: "projet",
+          select: "nom client",
+          populate: { path: "client", select: "organisation" },
+        })
         .lean()) as unknown as typeof factures;
       clientsConnus = (
         await ClientModel.find({ mandat: mandatActif._id })
@@ -152,6 +157,17 @@ export default async function FacturesPage() {
     erreurDb = err instanceof Error ? err.message : String(err);
   }
 
+  // Coordonnées de facturation de chaque affaire, pour la relance en un clic.
+  const projetIds = [...new Set(factures.map((f) => String(f.projet?._id ?? "")).filter(Boolean))];
+  const fiches = projetIds.length
+    ? await FicheClientModel.find({ projet: { $in: projetIds } })
+        .select("projet contact email telephone")
+        .lean()
+        .catch(() => [])
+    : [];
+  const ficheParProjet = new Map(fiches.map((c) => [String(c.projet), c]));
+  const structure = (await getParametre<string>("general.nomStructure").catch(() => "")) || "l'association";
+
   const maintenant = new Date();
   const lignes: FactureLigne[] = factures.map((f) => {
     const ttc = Math.round(f.montantHT * (1 + f.tauxTVA / 100) * 100) / 100;
@@ -159,17 +175,29 @@ export default async function FacturesPage() {
     return {
       id: String(f._id),
       numero: f.numero,
+      client: f.projet?.client?.organisation ?? "—",
       projet: f.projet?.nom ?? "—",
       montantHT: f.montantHT,
       tauxTVA: f.tauxTVA,
       timbreFiscal: f.timbreFiscal ?? 1,
       ttc,
       emission: df.format(new Date(f.emission)),
+      emissionISO: new Date(f.emission).toISOString(),
       echeance: df.format(echeance),
       echeanceISO: echeance.toISOString(),
       statut: f.statut,
       enRetard: f.statut === "EMISE" && echeance < maintenant,
       documentId: pdfParFacture.get(String(f._id)) ?? null,
+      relance: (() => {
+        if (f.statut !== "EMISE") return null;
+        const fiche = ficheParProjet.get(String(f.projet?._id ?? ""));
+        if (!fiche) return null;
+        const salut = fiche.contact ? `Bonjour ${fiche.contact},` : "Bonjour,";
+        const texte = `${salut}\n\nSauf erreur de notre part, la facture ${f.numero} du ${df.format(new Date(f.emission))}, d'un montant de ${dt(ttc)}, reste à régler (échéance : ${df.format(echeance)}).\nPourriez-vous nous indiquer la date de règlement prévue ?\n\nCordialement,\n${structure}`;
+        const email = lienEmail(fiche.email, `Facture ${f.numero} — rappel`, texte);
+        const whatsapp = lienWhatsApp(fiche.telephone, texte);
+        return email || whatsapp ? { email, whatsapp } : null;
+      })(),
     };
   });
 
@@ -193,138 +221,68 @@ export default async function FacturesPage() {
     .reduce((s, f) => s + f.ttc, 0);
   const retards = lignes.filter((f) => f.enRetard).length;
 
+  const avoirsParId = Object.fromEntries(pourAvoirs.map((f) => [f.id, f]));
+
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Factures"
-        description="Numérotation continue par mandat · l'encaissement crée automatiquement le flux de trésorerie lié."
-      />
-      <NavTresorerie actif="/tresorerie/factures" />
-
-      {erreurDb ? (
-        <AlerteDb erreur={erreurDb} />
-      ) : (
-        <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label="Factures émises" value={lignes.length} />
-            <StatCard
-              label="Encaissé"
-              value={`${totalEncaisse.toLocaleString("fr-FR")} DT`}
-              hint="TTC"
-            />
-            <StatCard
-              label="En attente"
-              value={`${totalEnAttente.toLocaleString("fr-FR")} DT`}
-              hint={`${enAttente.length} facture(s)`}
-            />
-            <StatCard
-              label="En retard"
-              value={retards}
-              className={retards > 0 ? "border-danger" : ""}
-            />
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <Card>
-            <CardHeader>
-              <CardTitle>{factures.length} facture(s)</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <TableFactures factures={lignes} peutEcrire={peutEcrire} />
-
-              {peutEcrire && enAttente.length > 0 ? (
-                <div className="mt-6 space-y-2 border-t border-border pt-4">
-                  <p className="text-sm font-medium">Encaisser une facture</p>
-                  {enAttente.map((f) => (
-                    <form
-                      key={f.id}
-                      action={encaisserFacture.bind(null, f.id)}
-                      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2"
-                    >
-                      <span className="min-w-32 text-sm font-medium">{f.numero}</span>
-                      <span className="text-xs text-muted-foreground">{f.projet}</span>
-                      {f.enRetard ? <Badge variant="danger">En retard</Badge> : null}
-                      <Input name="date" type="date" className="h-8 w-36 text-xs" />
-                      <select
-                        name="modePaiement"
-                        className="flex h-8 rounded-md border border-border bg-card px-2 text-xs"
-                      >
-                        {MODES_PAIEMENT.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-                      <Input
-                        name="justificatifRef"
-                        placeholder="Réf. justificatif"
-                        className="h-8 w-40 text-xs"
-                      />
-                      <Button size="sm" type="submit">
-                        Encaisser
-                      </Button>
-                    </form>
-                  ))}
-                </div>
-              ) : null}
-
-              {/*
-                Corriger une facture émise : la seule voie correcte est la
-                pièce inverse. Sans elle, une facture fausse restait fausse,
-                et la supprimer aurait troué une série numérotée.
-              */}
-              {pourAvoirs.length > 0 ? (
-                <div className="mt-6 space-y-2 border-t border-border pt-4">
-                  <p className="text-sm font-medium">
-                    Corriger une facture par un avoir
-                  </p>
-                  <p className="mb-2 text-xs text-muted-foreground">
-                    Une facture émise ne se modifie pas : on émet un avoir qui
-                    la réduit ou l&apos;annule, et les deux pièces restent au
-                    registre. L&apos;avoir diminue la TVA collectée du mois où
-                    il est émis ; le droit de timbre, lui, reste acquis.
-                  </p>
-                  {pourAvoirs.map((f) => (
-                    <AvoirsFacture
-                      key={f.id}
-                      facture={f}
-                      peutEcrire={peutEcrire}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          {peutEcrire ? (
-            <Card className="h-fit">
-              <CardHeader>
-                <CardTitle>Nouvelle facture</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
+        meta={`${lignes.length} facture${lignes.length > 1 ? "s" : ""}`}
+        aide="Encaisser une facture enregistre l'opération correspondante au journal. Une facture émise se corrige par un avoir."
+        actions={
+          peutEcrire ? (
+            <BoutonPanneau libelle="Nouvelle facture" ancre="nouvelle">
+              <div className="space-y-6">
                 {projetsAFacturer.length === 0 ? (
-                  <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                    Une facture se rattache à une affaire. Il n&apos;y en a
-                    aucune sur cet exercice : créez-la ici, son client entrera
-                    au registre du même coup.
+                  <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+                    Aucune affaire à facturer sur cet exercice.
                   </p>
-                ) : null}
-                <FormulaireFacture projets={projetsAFacturer} />
+                ) : (
+                  <FormulaireFacture projets={projetsAFacturer} />
+                )}
                 <div className="border-t border-border pt-4">
                   <NouvelleAffaire
                     clients={clientsConnus}
                     libelleBouton={
-                      projetsAFacturer.length === 0
-                        ? "Créer la première affaire"
-                        : "Nouvelle affaire à facturer"
+                      projetsAFacturer.length === 0 ? "Créer une affaire" : "Nouvelle affaire"
                     }
                   />
                 </div>
-              </CardContent>
-            </Card>
-          ) : null}
+              </div>
+            </BoutonPanneau>
+          ) : undefined
+        }
+      />
+
+      {erreurDb ? (
+        <AlerteDb erreur={erreurDb} />
+      ) : (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              label="À encaisser"
+              value={dt(totalEnAttente)}
+              hint={`${enAttente.length} facture${enAttente.length > 1 ? "s" : ""}`}
+              principale
+            />
+            <StatCard
+              label="En retard"
+              value={retards}
+              hint={retards ? "Échéance dépassée" : "Aucune"}
+              alerte={retards > 0}
+            />
+            <StatCard label="Encaissé" value={dt(totalEncaisse)} hint="TTC" />
+            <StatCard label="Factures émises" value={lignes.length} />
           </div>
-        </>
+
+          <TableFactures
+            recherche={q}
+            factures={lignes}
+            avoirs={avoirsParId}
+            modesPaiement={MODES_PAIEMENT}
+            peutEcrire={peutEcrire}
+          />
+        </div>
       )}
     </div>
   );

@@ -10,6 +10,8 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { confirmerAvantEnvoi } from "@/components/ui/confirmation";
+import { nombreDT } from "@/lib/montants";
 
 /**
  * Une cotisation encaissée dont le reçu reste à établir.
@@ -117,7 +119,7 @@ export function CarteCotisation({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{c.nom}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {c.montant.toFixed(3).replace(".", ",")} DT · {c.datePaiement}
+            {nombreDT(c.montant)} DT · {c.datePaiement}
           </p>
         </div>
         {c.precedentAnnule ? <Badge variant="danger">Précédent annulé</Badge> : null}
@@ -135,13 +137,7 @@ export function CarteCotisation({
             <form
               action={supprimerCotisation}
               onSubmit={(e) => {
-                if (
-                  !window.confirm(
-                    `Supprimer la cotisation de ${c.nom} (${c.montant} DT) ?\n\nElle part à la corbeille avec son reçu s'il existe, et reste restaurable 30 jours. ${c.nom} reste inscrit au registre des adhérents : on retire un paiement, pas une personne.`
-                  )
-                ) {
-                  e.preventDefault();
-                }
+                confirmerAvantEnvoi(e, `Supprimer la cotisation de ${c.nom} (${c.montant} DT) ?\n\nElle part à la corbeille avec son reçu s'il existe, et reste restaurable 30 jours. ${c.nom} reste inscrit au registre des adhérents : on retire un paiement, pas une personne.`);
               }}
             >
               <input type="hidden" name="cotisationId" value={c.cotisationId} />

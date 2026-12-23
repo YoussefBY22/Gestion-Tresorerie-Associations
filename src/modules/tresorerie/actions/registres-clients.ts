@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { estUnPdf } from "@/lib/type-fichier";
 import { connectDb } from "@/lib/db";
 import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
@@ -151,6 +152,9 @@ export async function deposerPieceClient(formData: FormData) {
   await connectDb();
   const mandat = await mandatActifRequis();
   const contenu = new Uint8Array(await fichier.arrayBuffer());
+  if (!estUnPdf(contenu)) {
+    throw new Error("Ce fichier n'est pas un PDF valide.");
+  }
   const { fichierId, tailleOctets } = await enregistrerFichier(
     fichier.name || "piece-paiement.pdf",
     contenu,

@@ -13,6 +13,7 @@ import {
   TYPES_PROJET,
 } from "@/modules/base/models";
 import { FicheClientModel } from "@/modules/tresorerie/models";
+import { dt } from "@/lib/montants";
 
 /**
  * Affaires — le client et le projet, créés depuis la trésorerie.
@@ -252,7 +253,7 @@ export async function creerAffaire(
     entite: "Projet",
     entiteId: String(projet._id),
     details: `${d.nomProjet} — ${nomClient}${
-      d.caSigne ? ` — ${d.caSigne} DT HT convenus` : ""
+      d.caSigne ? ` — ${dt(d.caSigne)} HT convenus` : ""
     }${clientCree ? " (nouveau client)" : ""}`,
   });
   rafraichir();
@@ -344,7 +345,7 @@ export async function majAffaire(
   }
   if (avant.caSigne !== projet.caSigne) {
     changements.push(
-      `montant convenu ${avant.caSigne ?? "non renseigné"} → ${projet.caSigne ?? "non renseigné"} DT HT`
+      `montant convenu ${avant.caSigne != null ? dt(avant.caSigne) : "non renseigné"} → ${projet.caSigne != null ? dt(projet.caSigne) : "non renseigné"} HT`
     );
   }
 

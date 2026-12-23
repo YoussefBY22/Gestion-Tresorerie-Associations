@@ -1,13 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Pencil, Trash2, X } from "lucide-react";
+import { Gift, Paperclip, Pencil, TriangleAlert } from "lucide-react";
 import {
   modifierDon,
   supprimerDon,
 } from "@/modules/tresorerie/actions/registres";
-import { Badge } from "@/components/ui/badge";
+import {
+  PiecesRegistre,
+  type PieceVue,
+} from "@/modules/tresorerie/components/pieces-registre";
+import {
+  BoutonsCorrection,
+  PanneauPieces,
+} from "@/modules/tresorerie/components/ligne-registre";
+import { DataTable, type ColonneTable } from "@/components/ui/data-table";
+import { BoutonSupprimer } from "@/components/ui/bouton-supprimer";
 import { Input } from "@/components/ui/input";
+import { dt } from "@/lib/montants";
 
 /**
  * Registre des dons — une ligne par don, corrigeable sur place.
@@ -17,11 +27,6 @@ import { Input } from "@/components/ui/input";
  * qu'on présente en cas de contrôle (décret-loi n° 2011-88), il doit pouvoir
  * se corriger sans passer par une ressaisie complète.
  */
-
-import {
-  PiecesRegistre,
-  type PieceVue,
-} from "@/modules/tresorerie/components/pieces-registre";
 
 export type LigneDon = {
   id: string;
@@ -47,8 +52,21 @@ type Options = {
   libellesProvenance: Record<string, string>;
 };
 
+type Ouverture = { id: string; mode: "corriger" | "pieces" } | null;
+
 const CHAMP =
   "h-8 rounded-md border border-border bg-card px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const ICONE =
+  "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+
+const sansCin = (d: LigneDon) => d.nature === "NUMERAIRE" && !d.cin;
+
+/** « Origine privée » → « Privée » : la colonne dit déjà qu'il s'agit de l'origine. */
+const court = (libelle = "") => {
+  const s = libelle.replace(/^Origine\s+/i, "");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
 export function ListeDons({
   lignes,
@@ -59,199 +77,290 @@ export function ListeDons({
   options: Options;
   peutEcrire: boolean;
 }) {
-  const [enEdition, setEnEdition] = useState<string | null>(null);
+  const [ouvert, setOuvert] = useState<Ouverture>(null);
+
+  const colonnes: ColonneTable<LigneDon>[] = [
+    {
+      cle: "date",
+      libelle: "Date",
+      rendu: (d) => <span className="whitespace-nowrap text-[13px] tabular-nums">{d.date}</span>,
+      valeurTri: (d) => d.dateISO,
+      valeurCsv: (d) => d.dateISO,
+      className: "w-28",
+    },
+    {
+      cle: "donateur",
+      libelle: "Donateur",
+      rendu: (d) => (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-medium" title={d.cin ? `${d.donateur} · CIN ${d.cin}` : d.donateur}>
+            {d.donateur}
+          </span>
+          {/* Un pictogramme plutôt qu'une pastille : la pastille mangeait le
+              nom du donateur, qui est ce qu'on cherche dans la colonne. */}
+          {sansCin(d) ? (
+            <TriangleAlert
+              size={13}
+              className="shrink-0 text-warning"
+              aria-label="CIN manquante"
+            >
+              <title>CIN manquante : obligatoire pour une personne physique</title>
+            </TriangleAlert>
+          ) : null}
+        </span>
+      ),
+      valeurTri: (d) => d.donateur,
+      valeurCsv: (d) => d.donateur,
+    },
+    {
+      cle: "objet",
+      libelle: "Objet",
+      rendu: (d) => (
+        <span
+          className="block truncate text-muted-foreground"
+          title={[d.descriptionNature, d.objet].filter(Boolean).join(" — ")}
+        >
+          {d.objet || d.descriptionNature || "—"}
+        </span>
+      ),
+      valeurCsv: (d) => d.objet,
+    },
+    {
+      cle: "origine",
+      libelle: "Origine",
+      rendu: (d) => (
+        <span className="block truncate text-xs text-muted-foreground">
+          {court(options.libellesOrigine[d.origine])} · {options.libellesProvenance[d.provenance]}
+        </span>
+      ),
+      valeurTri: (d) => d.origine,
+      valeurCsv: (d) =>
+        `${options.libellesOrigine[d.origine]} · ${options.libellesProvenance[d.provenance]}`,
+      className: "w-36",
+    },
+    {
+      cle: "montant",
+      libelle: "Montant",
+      alignement: "droite",
+      rendu: (d) =>
+        d.nature === "NUMERAIRE" ? (
+          <span className="whitespace-nowrap tabular-nums">{dt(d.montant ?? 0)}</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            {options.libellesNature[d.nature]}
+          </span>
+        ),
+      valeurTri: (d) => d.montant ?? 0,
+      valeurCsv: (d) => (d.montant ?? 0).toFixed(3),
+      className: "w-32",
+    },
+    {
+      cle: "pieces",
+      libelle: "Pièces",
+      rendu: (d) => (
+        <button
+          type="button"
+          onClick={() => setOuvert({ id: d.id, mode: "pieces" })}
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Paperclip size={13} aria-hidden />
+          {d.pieces.length || "Ajouter"}
+        </button>
+      ),
+      valeurTri: (d) => d.pieces.length,
+      valeurCsv: (d) => d.pieces.length,
+      className: "w-28",
+    },
+  ];
 
   return (
-    <>
-      {lignes.map((d) =>
-        enEdition === d.id ? (
-          <div
-            key={d.id}
-            className="rounded-md border border-border bg-muted/40 p-3 text-sm"
-          >
-            <form
-              action={async (donnees) => {
-                await modifierDon(donnees);
-                setEnEdition(null);
-              }}
-              className="flex flex-wrap items-center gap-2"
-            >
-              <input type="hidden" name="donId" value={d.id} />
-              <Input
-                name="donateur"
-                defaultValue={d.donateur}
-                required
-                minLength={2}
-                placeholder="Donateur"
-                className="h-8 w-44 text-xs"
-                aria-label="Donateur"
-              />
-              <Input
-                name="cin"
-                defaultValue={d.cin}
-                placeholder="CIN"
-                className="h-8 w-28 text-xs"
-                aria-label="CIN du donateur"
-              />
-              <select
-                name="nature"
-                defaultValue={d.nature}
-                className={CHAMP}
-                aria-label="Nature du don"
-              >
-                {options.natures.map((n) => (
-                  <option key={n} value={n}>
-                    {options.libellesNature[n]}
-                  </option>
-                ))}
-              </select>
-              <Input
-                name="montant"
-                type="number"
-                min={0}
-                step="0.001"
-                defaultValue={d.montant ?? ""}
-                placeholder="Montant DT"
-                className="h-8 w-28 text-right text-xs"
-                aria-label="Montant du don"
-              />
-              <Input
-                name="descriptionNature"
-                defaultValue={d.descriptionNature}
-                placeholder="Bien donné (si en nature)"
-                className="h-8 w-48 text-xs"
-                aria-label="Description du bien"
-              />
-              <select
-                name="origine"
-                defaultValue={d.origine}
-                className={CHAMP}
-                aria-label="Origine du don"
-              >
-                {options.origines.map((o) => (
-                  <option key={o} value={o}>
-                    {options.libellesOrigine[o]}
-                  </option>
-                ))}
-              </select>
-              <select
-                name="provenance"
-                defaultValue={d.provenance}
-                className={CHAMP}
-                aria-label="Provenance du don"
-              >
-                {options.provenances.map((p) => (
-                  <option key={p} value={p}>
-                    {options.libellesProvenance[p]}
-                  </option>
-                ))}
-              </select>
-              <Input
-                name="date"
-                type="date"
-                defaultValue={d.dateISO}
-                required
-                className="h-8 w-36 text-xs"
-                aria-label="Date du don"
-              />
-              <Input
-                name="objet"
-                defaultValue={d.objet}
-                placeholder="Objet du don"
-                className="h-8 w-48 text-xs"
-                aria-label="Objet du don"
-              />
-              <button
-                type="submit"
-                title="Enregistrer la correction"
-                aria-label="Enregistrer la correction"
-                className="rounded p-1.5 text-success hover:bg-success/10"
-              >
-                <Check size={15} />
-              </button>
-              <button
-                type="button"
-                title="Annuler"
-                aria-label="Annuler la correction"
-                onClick={() => setEnEdition(null)}
-                className="rounded p-1.5 text-muted-foreground hover:bg-muted"
-              >
-                <X size={15} />
-              </button>
-            </form>
-          </div>
-        ) : (
-          <div
-            key={d.id}
-            className="group rounded-md border border-border p-3 text-sm"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{d.donateur}</span>
-              <Badge variant="outline">{options.libellesNature[d.nature]}</Badge>
-              <Badge variant="muted">{options.libellesOrigine[d.origine]}</Badge>
-              <Badge variant="muted">
-                {options.libellesProvenance[d.provenance]}
-              </Badge>
-              {d.nature === "NUMERAIRE" && !d.cin ? (
-                <Badge variant="danger">CIN manquant</Badge>
-              ) : null}
-              <span className="ml-auto text-xs text-muted-foreground">
-                {d.date}
-              </span>
-              {peutEcrire ? (
-                <div className="flex items-center gap-0.5 opacity-40 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                  <button
-                    type="button"
-                    title="Corriger ce don"
-                    aria-label={`Corriger le don de ${d.donateur}`}
-                    onClick={() => setEnEdition(d.id)}
-                    className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <form
-                    action={supprimerDon}
-                    onSubmit={(e) => {
-                      if (
-                        !window.confirm(
-                          `Supprimer le don de ${d.donateur} ?\n\nIl part à la corbeille de la trésorerie et reste restaurable 30 jours.`
-                        )
-                      ) {
-                        e.preventDefault();
-                      }
-                    }}
-                  >
-                    <input type="hidden" name="donId" value={d.id} />
-                    <button
-                      type="submit"
-                      title="Supprimer ce don"
-                      aria-label={`Supprimer le don de ${d.donateur}`}
-                      className="rounded p-1.5 text-danger hover:bg-danger/10"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </form>
-                </div>
-              ) : null}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {d.nature === "NUMERAIRE"
-                ? `${(d.montant ?? 0).toLocaleString("fr-FR")} DT`
-                : d.descriptionNature}
-              {d.objet ? ` — ${d.objet}` : ""}
-              {d.cin ? ` · CIN ${d.cin}` : ""}
-            </p>
-            {/* La preuve du don : c'est elle qu'on demande en audit, pas la
-                ligne du registre. */}
-            <PiecesRegistre
-              registre="dons"
-              ligneId={d.id}
-              pieces={d.pieces}
-              peutEcrire={peutEcrire}
-            />
-          </div>
-        )
+    <DataTable
+      lignes={lignes}
+      cleLigne={(d) => d.id}
+      colonnes={colonnes}
+      rechercheTexte={(d) => `${d.donateur} ${d.cin} ${d.objet} ${d.descriptionNature}`}
+      placeholderRecherche="Rechercher un donateur, un objet"
+      filtres={[
+        {
+          cle: "nature",
+          libelle: "Nature",
+          options: options.natures.map((n) => ({ valeur: n, libelle: options.libellesNature[n] })),
+          predicat: (d, v) => d.nature === v,
+        },
+        {
+          cle: "origine",
+          libelle: "Origine",
+          options: options.origines.map((o) => ({ valeur: o, libelle: options.libellesOrigine[o] })),
+          predicat: (d, v) => d.origine === v,
+        },
+        {
+          cle: "cin",
+          libelle: "CIN",
+          options: [{ valeur: "manquante", libelle: "CIN manquante" }],
+          predicat: (d) => sansCin(d),
+        },
+      ]}
+      triInitial={{ cle: "date", sens: -1 }}
+      exportCsv={{ nomFichier: "dons" }}
+      icone={<Gift size={28} />}
+      titreVide="Aucun don"
+      resume={(filtrees) => (
+        <span className="tabular-nums">
+          Numéraire{" "}
+          {dt(
+            filtrees.reduce(
+              (s, d) => s + (d.nature === "NUMERAIRE" ? (d.montant ?? 0) : 0),
+              0
+            )
+          )}
+        </span>
       )}
-    </>
+      edition={{
+        cle: ouvert?.id ?? null,
+        rendu: (d) =>
+          ouvert?.mode === "corriger" ? (
+            <FormulaireCorrection d={d} options={options} fermer={() => setOuvert(null)} />
+          ) : (
+            <PanneauPieces titre={d.donateur} fermer={() => setOuvert(null)}>
+              <PiecesRegistre
+                registre="dons"
+                ligneId={d.id}
+                pieces={d.pieces}
+                peutEcrire={peutEcrire}
+              />
+            </PanneauPieces>
+          ),
+      }}
+      actionsEnColonne
+      actionsLigne={
+        peutEcrire
+          ? (d) => (
+              <>
+                <button
+                  type="button"
+                  title="Corriger"
+                  aria-label={`Corriger le don de ${d.donateur}`}
+                  onClick={() => setOuvert({ id: d.id, mode: "corriger" })}
+                  className={ICONE}
+                >
+                  <Pencil size={14} />
+                </button>
+                <BoutonSupprimer
+                  action={supprimerDon}
+                  champs={{ donId: d.id }}
+                  objet={`le don de ${d.donateur}`}
+                />
+              </>
+            )
+          : undefined
+      }
+    />
+  );
+}
+
+function FormulaireCorrection({
+  d,
+  options,
+  fermer,
+}: {
+  d: LigneDon;
+  options: Options;
+  fermer: () => void;
+}) {
+  return (
+    <form
+      action={async (donnees) => {
+        await modifierDon(donnees);
+        fermer();
+      }}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <input type="hidden" name="donId" value={d.id} />
+      <Input
+        name="donateur"
+        defaultValue={d.donateur}
+        required
+        minLength={2}
+        placeholder="Donateur"
+        className="h-8 w-44 text-xs"
+        aria-label="Donateur"
+      />
+      <Input
+        name="cin"
+        defaultValue={d.cin}
+        placeholder="CIN"
+        className="h-8 w-28 text-xs"
+        aria-label="CIN du donateur"
+      />
+      <select
+        name="nature"
+        defaultValue={d.nature}
+        className={CHAMP}
+        aria-label="Nature du don"
+      >
+        {options.natures.map((n) => (
+          <option key={n} value={n}>
+            {options.libellesNature[n]}
+          </option>
+        ))}
+      </select>
+      <Input
+        name="montant"
+        type="number"
+        min={0}
+        step="0.001"
+        defaultValue={d.montant ?? ""}
+        placeholder="Montant DT"
+        className="h-8 w-28 text-right text-xs"
+        aria-label="Montant du don"
+      />
+      <Input
+        name="descriptionNature"
+        defaultValue={d.descriptionNature}
+        placeholder="Bien donné (si en nature)"
+        className="h-8 w-48 text-xs"
+        aria-label="Description du bien"
+      />
+      <select
+        name="origine"
+        defaultValue={d.origine}
+        className={CHAMP}
+        aria-label="Origine du don"
+      >
+        {options.origines.map((o) => (
+          <option key={o} value={o}>
+            {options.libellesOrigine[o]}
+          </option>
+        ))}
+      </select>
+      <select
+        name="provenance"
+        defaultValue={d.provenance}
+        className={CHAMP}
+        aria-label="Provenance du don"
+      >
+        {options.provenances.map((p) => (
+          <option key={p} value={p}>
+            {options.libellesProvenance[p]}
+          </option>
+        ))}
+      </select>
+      <Input
+        name="date"
+        type="date"
+        defaultValue={d.dateISO}
+        required
+        className="h-8 w-36 text-xs"
+        aria-label="Date du don"
+      />
+      <Input
+        name="objet"
+        defaultValue={d.objet}
+        placeholder="Objet du don"
+        className="h-8 w-48 text-xs"
+        aria-label="Objet du don"
+      />
+      <BoutonsCorrection fermer={fermer} />
+    </form>
   );
 }

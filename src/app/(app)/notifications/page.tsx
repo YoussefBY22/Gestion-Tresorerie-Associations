@@ -60,10 +60,9 @@ export default async function NotificationsPage() {
   const nonLues = notifications?.filter((n) => !n.lue).length ?? 0;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader
         title="Notifications"
-        description="Échéances, validations en attente, alertes — story 03.1."
         actions={
           nonLues > 0 ? (
             <form action={toutMarquerLu}>

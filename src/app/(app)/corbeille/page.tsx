@@ -47,10 +47,11 @@ export default async function CorbeillePage({
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
-        title="Ma corbeille"
-        description={`Ce que vous avez supprimé dans l'application, quel que soit le module. Conservé ${DUREE_RETENTION_JOURS} jours, puis effacé définitivement. Vous seul y avez accès.`}
+        title="Corbeille"
+        meta={`Conservé ${DUREE_RETENTION_JOURS} jours`}
+        aide="Vous seul voyez ce que vous avez supprimé. Passé ce délai, c'est effacé définitivement."
       />
 
       {erreurDb ? (

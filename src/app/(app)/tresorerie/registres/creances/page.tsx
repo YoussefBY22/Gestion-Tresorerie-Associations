@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Landmark, Lock, Pencil } from "lucide-react";
+import { ArrowUpRight, Landmark } from "lucide-react";
 import type { Types } from "mongoose";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
@@ -10,18 +10,17 @@ import { MandatModel } from "@/modules/core/models";
 import { ProjetModel } from "@/modules/base/models";
 import { ClientModel } from "@/modules/base/models";
 import { FactureModel } from "@/modules/tresorerie/models";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
-import { EmptyState } from "@/components/ui/empty-state";
+import { dt } from "@/lib/montants";
+import {
+  TableauCreances,
+  type LigneCreance,
+} from "@/modules/tresorerie/components/tableau-creances";
 
 export const dynamic = "force-dynamic";
 
-const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 
 /**
  * Registre des créances — sommes facturées non encore encaissées.
@@ -36,15 +35,6 @@ export default async function RegistreCreancesPage() {
   if (!can(session.user.roles, "tresorerie", "lire")) redirect("/");
   await exigerModuleActif("tresorerie");
 
-  type LigneCreance = {
-    id: string;
-    client: string;
-    projet: string;
-    numero: string;
-    montantTTC: number;
-    echeance: Date;
-    enRetard: boolean;
-  };
 
   let erreurDb: string | undefined;
   let lignes: LigneCreance[] = [];
@@ -87,7 +77,7 @@ export default async function RegistreCreancesPage() {
           projet: projet?.nom ?? "Projet inconnu",
           numero: f.numero,
           montantTTC,
-          echeance: new Date(f.echeance),
+          echeance: new Date(f.echeance).toISOString().slice(0, 10),
           enRetard: new Date(f.echeance).getTime() < maintenant.getTime(),
         };
       });
@@ -100,107 +90,44 @@ export default async function RegistreCreancesPage() {
   const enRetard = lignes.filter((l) => l.enRetard).length;
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
         title="Registre des créances"
-        description="Factures émises, non encore encaissées — calculées depuis le module Projets."
+        aide="Rien ne se saisit ici : chaque ligne est une facture émise non encore encaissée. Elle se corrige ou s'encaisse depuis les factures, et sort du registre une fois réglée."
+        retour={{ href: "/tresorerie/registres", libelle: "Registres" }}
         actions={
-          <Link href="/tresorerie/registres">
-            <Button size="sm">
-              <ArrowLeft size={14} /> Registres
-            </Button>
+          <Link
+            href="/tresorerie/factures"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-muted"
+          >
+            Factures
+            <ArrowUpRight size={14} aria-hidden />
           </Link>
         }
       />
-      <NavTresorerie actif="/tresorerie/registres" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <StatCard label="Créances en cours" value={lignes.length} icon={<Landmark size={20} />} />
-            <StatCard label="Montant total" value={`${total.toLocaleString("fr-FR")} DT`} />
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatCard
-              label="En retard"
-              value={enRetard}
-              className={enRetard > 0 ? "border-danger" : ""}
+              label="À encaisser"
+              value={dt(total)}
+              icon={<Landmark size={18} />}
+              principale
             />
+            <StatCard label="Factures" value={lignes.length} />
+            <StatCard label="En retard" value={enRetard} alerte={enRetard > 0} />
           </div>
 
           {/*
             Ce registre ne se saisit pas : une créance EST une facture émise
             non payée (ADR-010). La corriger ici ferait une seconde vérité qui
             divergerait de la facture dès le premier avenant — on renvoie donc
-            à la pièce d'origine, qui est modifiable tant qu'elle n'est pas
-            réglée.
+            à la pièce d'origine.
           */}
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle className="flex flex-wrap items-center gap-2">
-                Détail
-                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-normal text-muted-foreground">
-                  <Lock size={11} aria-hidden /> Déduit des factures
-                </span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <p className="mb-3 text-xs text-muted-foreground">
-                Rien ne se saisit ici : chaque ligne est une facture émise non
-                encore encaissée. Corrigez-la, supprimez-la ou encaissez-la
-                depuis{" "}
-                <Link href="/tresorerie/factures" className="text-primary hover:underline">
-                  les factures clients
-                </Link>{" "}
-                — elle sort du registre d&apos;elle-même une fois réglée.
-              </p>
-              {lignes.length === 0 ? (
-                <EmptyState icon={<Landmark size={28} />} title="Aucune créance" description="Toutes les factures émises sont soldées." />
-              ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-muted-foreground">
-                      <th className="py-2 pr-3 font-medium">Client</th>
-                      <th className="py-2 pr-3 font-medium">Projet</th>
-                      <th className="py-2 pr-3 font-medium">Facture</th>
-                      <th className="py-2 pr-3 font-medium">Montant TTC</th>
-                      <th className="py-2 pr-3 font-medium">Échéance</th>
-                      <th className="py-2 pr-3 font-medium">État</th>
-                      <th className="w-12 py-2" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lignes.map((l) => (
-                      <tr key={l.id} className="border-b border-border/60">
-                        <td className="py-2 pr-3 font-medium">{l.client}</td>
-                        <td className="py-2 pr-3">{l.projet}</td>
-                        <td className="py-2 pr-3">{l.numero}</td>
-                        <td className="py-2 pr-3">{l.montantTTC.toLocaleString("fr-FR")} DT</td>
-                        <td className="py-2 pr-3">{df.format(l.echeance)}</td>
-                        <td className="py-2 pr-3">
-                          {l.enRetard ? (
-                            <Badge variant="danger">En retard</Badge>
-                          ) : (
-                            <Badge variant="muted">Dans les délais</Badge>
-                          )}
-                        </td>
-                        <td className="py-2 text-right">
-                          <Link
-                            href="/tresorerie/factures"
-                            title={`Corriger la facture ${l.numero}`}
-                            aria-label={`Corriger la facture ${l.numero}`}
-                            className="inline-flex rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                          >
-                            <Pencil size={14} />
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </CardContent>
-          </Card>
+          <TableauCreances lignes={lignes} />
         </>
       )}
     </div>

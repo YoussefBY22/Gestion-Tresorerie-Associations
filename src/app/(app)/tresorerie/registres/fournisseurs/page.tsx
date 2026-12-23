@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Building2 } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
 import { connectDb } from "@/lib/db";
@@ -11,9 +10,9 @@ import {
   ListeFournisseurs,
   type LigneFournisseur,
 } from "@/modules/tresorerie/components/liste-fournisseurs";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
+import { Champ } from "@/components/ui/champ";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AlerteDb } from "@/components/ui/alerte-db";
@@ -68,9 +67,9 @@ export default async function RegistreFournisseursPage() {
         evaluation: f.evaluation ?? null,
         derniereCollaboration: factures?.derniere
           ? df.format(new Date(factures.derniere))
-          : "aucune facture reçue",
+          : "—",
         // Sert à prévenir avant de cliquer : une fiche qui a déjà engagé la
-        // JE ne se supprime pas, et le dire après coup serait tardif.
+        // structure ne se supprime pas, et le dire après coup serait tardif.
         nbFactures: factures?.total ?? 0,
         pieces: (f.justificatifs ?? []).map((j) => ({
           id: String(j._id),
@@ -84,56 +83,43 @@ export default async function RegistreFournisseursPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
         title="Registre des fournisseurs"
-        description="Matricule fiscal vérifié avant tout engagement — la dernière collaboration se déduit des factures reçues."
+        meta={lignes.length ? `${lignes.length} fournisseur${lignes.length > 1 ? "s" : ""}` : undefined}
+        aide="Vérifiez le matricule fiscal avant tout engagement."
+        retour={{ href: "/tresorerie/registres", libelle: "Registres" }}
         actions={
-          <Link href="/tresorerie/registres">
-            <Button size="sm">
-              <ArrowLeft size={14} /> Registres
-            </Button>
-          </Link>
+          peutEcrire ? (
+            <BoutonPanneau libelle="Nouveau fournisseur" ancre="nouveau">
+              <form action={creerFournisseur} className="space-y-4">
+                <Champ libelle="Nom">
+                  <Input name="nom" required minLength={2} />
+                </Champ>
+                <Champ libelle="Matricule fiscal" facultatif>
+                  <Input name="matriculeFiscal" className="font-mono" />
+                </Champ>
+                <Champ libelle="Nature de la prestation" facultatif>
+                  <Input name="naturePrestation" />
+                </Champ>
+                <Champ libelle="Adresse" facultatif>
+                  <Input name="adresse" />
+                </Champ>
+                <Button type="submit" className="w-full">
+                  Ajouter le fournisseur
+                </Button>
+              </form>
+            </BoutonPanneau>
+          ) : null
         }
       />
-      <NavTresorerie actif="/tresorerie/registres" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
+      ) : lignes.length === 0 ? (
+        <EmptyState icon={<Building2 size={28} />} title="Aucun fournisseur enregistré" />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <Card>
-            <CardHeader>
-              <CardTitle>{lignes.length} fournisseur(s)</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {lignes.length === 0 ? (
-                <EmptyState icon={<Building2 size={28} />} title="Aucun fournisseur enregistré" />
-              ) : (
-                <ListeFournisseurs lignes={lignes} peutEcrire={peutEcrire} />
-              )}
-            </CardContent>
-          </Card>
-
-          {peutEcrire ? (
-            <Card className="h-fit">
-              <CardHeader>
-                <CardTitle>Nouveau fournisseur</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form action={creerFournisseur} className="space-y-3">
-                  <Input name="nom" required minLength={2} placeholder="Nom *" />
-                  <Input name="matriculeFiscal" placeholder="Matricule fiscal" />
-                  <Input name="naturePrestation" placeholder="Nature de la prestation" />
-                  <Input name="adresse" placeholder="Adresse" />
-                  <Button type="submit" className="w-full">
-                    Ajouter
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-          ) : null}
-        </div>
+        <ListeFournisseurs lignes={lignes} peutEcrire={peutEcrire} />
       )}
     </div>
   );

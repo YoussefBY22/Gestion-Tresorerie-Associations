@@ -53,17 +53,25 @@ const ENTITES: Record<string, string> = {
 
 /** Retire les balises et décode les entités d'un fragment. */
 export function texteBrut(html: string): string {
-  let texte = html
-    // Un saut de ligne forcé est un vrai saut, pas une espace.
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]*>/g, "");
+  // Un saut de ligne forcé est un vrai saut, pas une espace.
+  let texte = html.replace(/<br\s*\/?>/gi, "\n");
+  // Retire les balises jusqu'à stabilité : un fragment imbriqué ne doit
+  // jamais laisser reconstituer une balise après un premier passage.
+  let precedent: string;
+  do {
+    precedent = texte;
+    texte = texte.replace(/<[^>]*>/g, "");
+  } while (texte !== precedent);
+  // « &amp; » en dernier : « &amp;lt; » doit donner le texte « &lt; »,
+  // pas un « < » décodé deux fois.
   for (const [entite, caractere] of Object.entries(ENTITES)) {
-    texte = texte.split(entite).join(caractere);
+    if (entite !== "&amp;") texte = texte.split(entite).join(caractere);
   }
   // Les codes numériques restants, décodés d'un coup.
   texte = texte.replace(/&#(\d+);/g, (_, code) =>
     String.fromCharCode(Number(code))
   );
+  texte = texte.split("&amp;").join("&");
   return texte
     .replace(/[ \t]+/g, " ")
     .replace(/ *\n */g, "\n")

@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Types } from "mongoose";
-import { FileText, FolderOpen, ListChecks, Palette, Target } from "lucide-react";
+import { ChevronRight, FileText, FolderOpen, ListChecks } from "lucide-react";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
 import { connectDb } from "@/lib/db";
@@ -18,10 +17,12 @@ import {
   type DocumentEmis,
 } from "@/modules/tresorerie/services/documentation";
 import { genererRapportSynthese } from "@/modules/tresorerie/actions/tableau-bord";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
+import { Onglets, ONGLETS_RAPPORTS } from "@/components/ui/onglets";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
+import { Champ, Liste } from "@/components/ui/champ";
+import { Aide } from "@/components/ui/aide";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
@@ -95,227 +96,173 @@ export default async function DocumentationTresoreriePage() {
   const moisAvecRapport = serieRapports.filter((m) => m.total > 0).length;
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
-        title="Documentation financière"
-        description={`${annee} — ce que la trésorerie a produit, ce qu'elle n'a pas encore produit, et de quoi le produire.`}
+        title="Rapports"
+        meta={`Exercice ${annee}`}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link href="/tresorerie/documentation/modeles">
-              <Button size="sm">
-                <Palette size={14} /> Modèles de documents
-              </Button>
-            </Link>
-            <Link href="/tresorerie/documentation/strategie">
-              <Button size="sm">
-                <Target size={14} /> Stratégie financière
-              </Button>
-            </Link>
-            <Link href="/tresorerie/documentation/mandats">
-              <Button size="sm">Comparaison des mandats</Button>
-            </Link>
-          </div>
+          peutEcrire && periodes.length > 0 ? (
+            <BoutonPanneau libelle="Générer un rapport" titre="Rapport de synthèse" ancre="generer">
+              <form action={genererRapportSynthese} className="space-y-4">
+                <p className="text-[13px] text-muted-foreground">
+                  Un mois, plusieurs mois consécutifs ou l&apos;exercice entier.
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <Champ libelle="Du mois">
+                    <Liste name="moisDebut" required>
+                      {periodes.map((p) => (
+                        <option key={p.cle} value={p.cle}>
+                          {p.libelle}
+                        </option>
+                      ))}
+                    </Liste>
+                  </Champ>
+                  <Champ libelle="Au mois">
+                    <Liste name="moisFin" required defaultValue={periodes[periodes.length - 1]?.cle}>
+                      {periodes.map((p) => (
+                        <option key={p.cle} value={p.cle}>
+                          {p.libelle}
+                        </option>
+                      ))}
+                    </Liste>
+                  </Champ>
+                </div>
+                <Button type="submit" className="w-full">
+                  Générer le rapport
+                </Button>
+              </form>
+            </BoutonPanneau>
+          ) : null
         }
       />
-      <NavTresorerie actif="/tresorerie/documentation" />
+      <Onglets onglets={ONGLETS_RAPPORTS} />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard
-              label="Pièces émises"
-              value={documents.length}
-              hint="Sur le mandat, hors pièces annulées"
-              icon={<FolderOpen size={20} />}
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatCard
               label="Mois couverts par un rapport"
               value={`${moisAvecRapport} / ${periodes.length}`}
-              hint={
-                moisAvecRapport < periodes.length
-                  ? "Les mois sans rapport sont listés ci-dessous"
-                  : "Aucun mois sans rapport"
-              }
-              icon={<FileText size={20} />}
-              className={moisAvecRapport === 0 ? "border-warning" : ""}
+              hint={moisAvecRapport < periodes.length ? "Détail mois par mois ci-dessous" : "Tous couverts"}
+              icon={<FileText size={18} />}
+              principale
+            />
+            <StatCard
+              label="Pièces émises"
+              value={documents.length}
+              hint="Hors pièces annulées"
+              icon={<FolderOpen size={18} />}
             />
             <StatCard
               label="Modèles jamais utilisés"
               value={manquants.length}
               hint={`Sur ${CATALOGUE_TRESORERIE.length} du catalogue`}
-              icon={<ListChecks size={20} />}
+              icon={<ListChecks size={18} />}
             />
           </div>
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Pièces par catégorie</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {documents.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    Aucune pièce émise pour l&apos;instant.
-                  </p>
-                ) : (
-                  <ul className="space-y-2 text-sm">
-                    {Object.entries(parCategorie)
-                      .sort((a, b) => b[1] - a[1])
-                      .map(([categorie, total]) => (
-                        <li
-                          key={categorie}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          <span>
-                            {LIBELLES_CATEGORIE_DOCUMENT[
-                              categorie as keyof typeof LIBELLES_CATEGORIE_DOCUMENT
-                            ] ?? categorie}
-                          </span>
-                          <span className="font-medium tabular-nums">{total}</span>
-                        </li>
-                      ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>Rapports mois par mois</CardTitle>
               </CardHeader>
               <CardContent>
                 {periodes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Aucun mandat actif.</p>
+                  <p className="text-sm text-muted-foreground">Aucun exercice actif</p>
                 ) : (
                   <ul className="space-y-1 text-sm">
                     {serieRapports.map((m) => (
-                      <li key={m.mois} className="flex items-center gap-2">
-                        <span className="w-32 shrink-0 text-muted-foreground">
-                          {m.libelle}
-                        </span>
+                      <li key={m.mois} className="flex items-center gap-3">
+                        <span className="w-32 shrink-0 text-muted-foreground">{m.libelle}</span>
                         <span
-                          className={`h-1.5 rounded-full ${
-                            m.total > 0 ? "bg-success" : "bg-muted"
-                          }`}
+                          className={`h-1.5 rounded-full ${m.total > 0 ? "bg-success" : "bg-muted"}`}
                           style={{ width: `${Math.max(8, m.total * 24)}px` }}
                           aria-hidden
                         />
-                        <span className="tabular-nums text-muted-foreground">
-                          {m.total || "—"}
-                        </span>
+                        <span className="tabular-nums text-muted-foreground">{m.total || "—"}</span>
                       </li>
                     ))}
                   </ul>
                 )}
               </CardContent>
             </Card>
+
+            <div className="space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Rapports générés</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {rapports.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Aucun rapport pour l&apos;instant</p>
+                  ) : (
+                    <ul className="divide-y divide-border text-sm">
+                      {rapports.map((r) => (
+                        <li key={r.id} className="flex items-center justify-between gap-2 py-1.5">
+                          <a
+                            href={`/api/documents/${r.id}/fichier`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono text-xs text-primary hover:underline"
+                          >
+                            {r.reference}
+                          </a>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {df.format(r.emisLe)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Pièces par catégorie</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {documents.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Aucune pièce émise</p>
+                  ) : (
+                    <ul className="space-y-1.5 text-sm">
+                      {Object.entries(parCategorie)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([categorie, total]) => (
+                          <li key={categorie} className="flex items-center justify-between gap-2">
+                            <span>
+                              {LIBELLES_CATEGORIE_DOCUMENT[
+                                categorie as keyof typeof LIBELLES_CATEGORIE_DOCUMENT
+                              ] ?? categorie}
+                            </span>
+                            <span className="font-medium tabular-nums">{total}</span>
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </div>
 
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Modèles jamais utilisés ({manquants.length})</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {manquants.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Tous les modèles du catalogue ont servi au moins une fois sur
-                  ce mandat.
-                </p>
-              ) : (
-                <>
-                  <ul className="flex flex-wrap gap-2">
-                    {manquants.map((m) => (
-                      <li key={m.code}>
-                        <Badge variant="outline">{m.libelle}</Badge>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    Un modèle jamais émis n&apos;est pas forcément un oubli — on
-                    ne reçoit pas de don tous les ans. C&apos;est une liste à
-                    regarder, pas une liste de fautes.
-                  </p>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Générateur de rapport — déplacé depuis les statistiques : on y
-              vient pour produire un document, pas pour lire un indicateur. */}
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Générateur de rapport</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Choisissez une période — un seul mois, plusieurs mois
-                consécutifs, ou le mandat entier pour un rapport annuel. Les
-                chiffres et les constats se calculent automatiquement.
-              </p>
-              {peutEcrire && periodes.length > 0 ? (
-                <form
-                  action={genererRapportSynthese}
-                  className="flex flex-wrap items-end gap-2"
-                >
-                  <label className="text-sm">
-                    Du mois
-                    <select
-                      name="moisDebut"
-                      required
-                      className="mt-1 flex h-9 rounded-md border border-border bg-card px-2 text-sm"
-                    >
-                      {periodes.map((p) => (
-                        <option key={p.cle} value={p.cle}>
-                          {p.libelle}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="text-sm">
-                    Au mois
-                    <select
-                      name="moisFin"
-                      required
-                      defaultValue={periodes[periodes.length - 1]?.cle}
-                      className="mt-1 flex h-9 rounded-md border border-border bg-card px-2 text-sm"
-                    >
-                      {periodes.map((p) => (
-                        <option key={p.cle} value={p.cle}>
-                          {p.libelle}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Button size="sm" type="submit">
-                    Générer le rapport
-                  </Button>
-                </form>
-              ) : null}
-
-              {rapports.length > 0 ? (
-                <ul className="space-y-1 border-t border-border pt-3 text-sm">
-                  {rapports.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between gap-2">
-                      <a
-                        href={`/api/documents/${r.id}/fichier`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline"
-                      >
-                        {r.reference}
-                      </a>
-                      <span className="text-xs text-muted-foreground">
-                        {df.format(r.emisLe)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </CardContent>
-          </Card>
-
+          {manquants.length > 0 ? (
+            <details className="group mt-6 rounded-xl border border-border bg-card">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3 text-sm font-medium">
+                <ChevronRight size={16} className="text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
+                Modèles jamais utilisés ({manquants.length})
+                <Aide texte="Un modèle jamais émis n'est pas forcément un oubli : on ne reçoit pas de don tous les ans. C'est une liste à regarder, pas une liste de fautes." />
+              </summary>
+              <ul className="grid grid-cols-1 gap-x-6 gap-y-1 px-5 pb-4 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-3">
+                {manquants.map((m) => (
+                  <li key={m.code} className="truncate">
+                    {m.libelle}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </>
       )}
     </div>

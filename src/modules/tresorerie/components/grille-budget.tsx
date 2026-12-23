@@ -15,6 +15,7 @@ import {
   type SensSection,
 } from "@/modules/tresorerie/services/budget-previsionnel";
 import { Button } from "@/components/ui/button";
+import { confirmer } from "@/components/ui/confirmation";
 
 /**
  * Grille de saisie du budget, à la manière d'un tableur.
@@ -78,7 +79,7 @@ function libelleCourt(libelle: string): string {
 }
 
 const CHAMP_NOMBRE =
-  "h-8 w-full min-w-0 rounded-md border border-border bg-card px-1 text-right text-xs tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+  "h-8 w-full min-w-0 rounded-md border border-transparent bg-muted/50 px-2 text-right text-sm tabular-nums transition-colors hover:border-border focus-visible:border-border focus-visible:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
 export function GrilleBudget({
   section,
@@ -103,7 +104,10 @@ export function GrilleBudget({
 
   // Les colonnes se partagent la largeur : intitulé un peu plus large, un
   // douzième de l'espace restant par mois, puis le total et les actions.
-  const colonnes = `minmax(8rem, 1.7fr) repeat(${periodes.length}, minmax(0, 1fr)) 5rem 3.25rem`;
+  // Largeurs fixes : en `1fr`, douze mois se partageaient la largeur et les
+  // champs tombaient à 30 px — on ne lisait plus « 4 » de « 450 ». Le
+  // tableau défile désormais à l'horizontale, colonne Poste figée.
+  const colonnes = `minmax(10rem, 13rem) repeat(${periodes.length}, 5.75rem) 6.5rem 3.5rem`;
 
   function etat(ligne: LigneGrille): Brouillon {
     return (
@@ -167,9 +171,10 @@ export function GrilleBudget({
   async function retirerJustificatif(ligne: LigneGrille) {
     const nom = ligne.justificatif?.nomFichier ?? "ce justificatif";
     if (
-      !window.confirm(
-        `Retirer le justificatif « ${nom} » ?\n\nIl part à la corbeille de la trésorerie et reste restaurable 30 jours.`
-      )
+      !(await confirmer(
+        `Retirer le justificatif « ${nom} » ?\n\nIl part à la corbeille de la trésorerie et reste restaurable 30 jours.`,
+        { libelle: "Retirer" }
+      ))
     ) {
       return;
     }
@@ -187,9 +192,10 @@ export function GrilleBudget({
   async function supprimer(ligne: LigneGrille) {
     const nom = etat(ligne).libelle || "ce poste sans libellé";
     if (
-      !window.confirm(
-        `Supprimer le poste « ${nom} » ?\n\nIl part à la corbeille de la trésorerie et reste restaurable 30 jours.`
-      )
+      !(await confirmer(
+        `Supprimer le poste « ${nom} » ?\n\nIl part à la corbeille de la trésorerie et reste restaurable 30 jours.`,
+        { libelle: "Supprimer" }
+      ))
     ) {
       return;
     }
@@ -223,9 +229,10 @@ export function GrilleBudget({
         rangée — les traits se décalaient donc d'une colonne à l'autre. Les
         cellules s'étirent, et c'est leur contenu qui se centre.
       */}
-      <div className="grid gap-1" style={{ gridTemplateColumns: colonnes }}>
+      <div className="overflow-x-auto pb-1 [scrollbar-width:thin]">
+      <div className="grid min-w-max gap-x-1" style={{ gridTemplateColumns: colonnes }}>
         {/* En-tête */}
-        <div className="pb-2 text-xs font-medium text-muted-foreground">Poste</div>
+        <div className="sticky left-0 z-10 shadow-[4px_0_0_0_var(--color-card),10px_0_8px_-6px_rgb(0_0_0/0.12)] bg-card pb-2 text-xs font-medium text-muted-foreground">Poste</div>
         {periodes.map((p) => (
           <div
             key={p.cle}
@@ -246,7 +253,8 @@ export function GrilleBudget({
           const totalLigne = courant.valeurs.reduce((s, v) => s + nombre(v), 0);
           return (
             <div key={ligne.id} className="contents">
-              <div className="relative flex items-center border-t border-border/60 py-1">
+              <div className="sticky left-0 z-10 shadow-[4px_0_0_0_var(--color-card),10px_0_8px_-6px_rgb(0_0_0/0.12)] flex items-center border-t border-border/60 bg-card py-1 pr-1">
+                <div className="relative w-full">
                 <input
                   value={courant.libelle}
                   onChange={(e) => modifier(ligne, { libelle: e.target.value })}
@@ -267,6 +275,7 @@ export function GrilleBudget({
                     )}
                   </span>
                 ) : null}
+                </div>
               </div>
 
               {periodes.map((p, i) => (
@@ -357,7 +366,7 @@ export function GrilleBudget({
 
         {lignes.length > 0 ? (
           <>
-            <div className="border-t border-border pt-2 text-sm font-medium">
+            <div className="sticky left-0 z-10 shadow-[4px_0_0_0_var(--color-card),10px_0_8px_-6px_rgb(0_0_0/0.12)] border-t border-border bg-card pt-2 text-sm font-medium">
               Sous-total
             </div>
             {sousTotal.map((v, i) => (
@@ -376,6 +385,7 @@ export function GrilleBudget({
             <div className="border-t border-border pt-2" />
           </>
         ) : null}
+      </div>
       </div>
 
       {lignes.length === 0 ? (

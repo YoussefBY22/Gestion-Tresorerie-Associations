@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { confirmerAvantEnvoi } from "@/components/ui/confirmation";
 
 /**
  * Formulaire dont l'action répond par un message.
@@ -42,7 +43,7 @@ export function FormulaireAction({
       action={executer}
       className={className}
       onSubmit={(e) => {
-        if (confirmation && !window.confirm(confirmation)) e.preventDefault();
+        if (confirmation) confirmerAvantEnvoi(e, confirmation, { danger: false });
       }}
     >
       <fieldset disabled={enCours} className="contents">

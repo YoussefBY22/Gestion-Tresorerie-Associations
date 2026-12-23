@@ -48,12 +48,18 @@
   --primary-hover: color-mix(in srgb, var(--primary-base) 86%, #000000);
   --primary-foreground: #ffffff;
 
-  --sidebar: #1b2331;
-  --sidebar-foreground: #ccd3df;
-  --sidebar-muted: #8792a5;
+  /* Couleur secondaire de la structure (barre latérale), posée sur <html>
+     comme `--sidebar-base`. Les couleurs de texte arrivent avec elle quand
+     la barre est claire (`--sidebar-fort`, `--sidebar-texte`…) ; à défaut,
+     texte clair sur barre sombre. */
+  --sidebar-base: #1b2331;
+  --sidebar: var(--sidebar-base);
+  --sidebar-strong: var(--sidebar-fort, #ffffff);
+  --sidebar-foreground: var(--sidebar-texte, #ccd3df);
+  --sidebar-muted: var(--sidebar-discret, #8792a5);
   /* Éclaircie : posée sur le bandeau sombre, la couleur de marque telle
      quelle ne se détacherait pas du fond. */
-  --sidebar-active: color-mix(in srgb, var(--primary-base) 80%, #ffffff);
+  --sidebar-active: var(--sidebar-actif, color-mix(in srgb, var(--primary-base) 80%, #ffffff));
 
   --ring: var(--primary);
 
@@ -86,7 +92,8 @@
     --primary-hover: var(--primary-base);
     --primary-foreground: #ffffff;
 
-    --sidebar: #0f1217;
+    --sidebar: color-mix(in srgb, var(--sidebar-base) 40%, #0b0d10);
+    --sidebar-strong: #ffffff;
     --sidebar-foreground: #ccd3df;
     --sidebar-muted: #7c8697;
     --sidebar-active: color-mix(in srgb, var(--primary-base) 80%, #ffffff);
@@ -118,7 +125,8 @@
   --primary-hover: var(--primary-base);
   --primary-foreground: #ffffff;
 
-  --sidebar: #0f1217;
+  --sidebar: color-mix(in srgb, var(--sidebar-base) 40%, #0b0d10);
+    --sidebar-strong: #ffffff;
   --sidebar-foreground: #ccd3df;
   --sidebar-muted: #7c8697;
   --sidebar-active: color-mix(in srgb, var(--primary-base) 80%, #ffffff);
@@ -147,6 +155,7 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-sidebar: var(--sidebar);
+  --color-sidebar-strong: var(--sidebar-strong);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-active: var(--sidebar-active);
@@ -257,12 +266,33 @@ body {
   animation: trace 2.2s ease-out 0.2s both;
 }
 
+/* Fonds de l'écran de connexion : transform seulement, jamais de flou animé. */
+@keyframes fond-derive {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(6%, 4%, 0) scale(1.06); }
+  66% { transform: translate3d(-4%, 6%, 0) scale(0.97); }
+}
+@keyframes fond-vague {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+.fond-derive {
+  animation: fond-derive 22s ease-in-out infinite;
+  will-change: transform;
+}
+.fond-vague {
+  animation: fond-vague 18s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-apparition,
   .anim-fondu,
   .anim-halo,
   .anim-derive,
-  .anim-trace {
+  .anim-trace,
+  .fond-derive,
+  .fond-vague {
     animation: none;
   }
   .anim-trace {

@@ -12,6 +12,7 @@ import {
 } from "@/modules/core/modules-registry";
 import { PARAMETRES_PAR_DEFAUT } from "@/modules/core/services/parametrage";
 import type { ModuleCode } from "@/modules/core/rbac";
+import { couleurValide } from "@/modules/core/apparence";
 
 const CATALOGUE = new Map(PARAMETRES_PAR_DEFAUT.map((p) => [p.cle, p]));
 
@@ -146,6 +147,42 @@ export async function reinitialiserParametre(cle: string) {
     entite: "Parametre",
     entiteId: cle,
     details: `${def.libelle} réinitialisé (défaut : ${String(def.defaut)}).`,
+  });
+  revaliderApplication();
+}
+
+/**
+ * Enregistre les deux couleurs de la structure en une fois (éditeur de
+ * l'apparence). Une couleur illisible est refusée plutôt qu'appliquée.
+ */
+export async function enregistrerCouleurs(formData: FormData) {
+  const session = await exigerPermission("administration", "ecrire");
+  const primaire = couleurValide(formData.get("primaire"));
+  const secondaire = couleurValide(formData.get("secondaire"));
+  if (!primaire || !secondaire) {
+    throw new Error("Couleur invalide : attendu un code hexadécimal, par exemple #2c4a7c.");
+  }
+  await ecrire("apparence.couleurPrimaire", primaire, session.user.id);
+  await ecrire("apparence.couleurSecondaire", secondaire, session.user.id);
+  await journaliser(session, {
+    action: "parametrage.modifier",
+    entite: "Parametre",
+    entiteId: "apparence.couleurs",
+    details: `Couleurs : principale ${primaire}, secondaire ${secondaire}`,
+  });
+  revaliderApplication();
+}
+
+/** Remet toute l'apparence (couleurs, thème, fond de connexion) à l'origine. */
+export async function reinitialiserApparence() {
+  const session = await exigerPermission("administration", "ecrire");
+  await connectDb();
+  const { deletedCount } = await ParametreModel.deleteMany({ cle: /^apparence\./ });
+  await journaliser(session, {
+    action: "parametrage.reinitialiser",
+    entite: "Parametre",
+    entiteId: "apparence",
+    details: `Apparence réinitialisée (${deletedCount} réglage(s))`,
   });
   revaliderApplication();
 }

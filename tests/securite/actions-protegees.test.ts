@@ -55,6 +55,10 @@ const estGarde = (corps: string) =>
 const EXCEPTIONS: Record<string, string> = {
   definirTheme:
     "Préférence d'affichage stockée côté client ; aucune donnée métier n'est lue ni écrite.",
+  seDeconnecter:
+    "Ne ferme que la session de l'appelant ; doit rester possible même pour un compte qui n'a plus aucun droit.",
+  reinitialiserParCode:
+    "Récupération d'accès sans session, par définition. Gardée par un code de secours à usage unique (empreinte bcrypt), une limite d'essais par adresse et par IP, et une réponse identique que le compte existe ou non.",
 };
 
 type Fonction = { nom: string; exportee: boolean; corps: string };

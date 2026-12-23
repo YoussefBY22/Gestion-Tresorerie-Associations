@@ -23,6 +23,7 @@
  */
 
 import { arrondirMillime } from "./fiscal";
+import { nombreDT } from "@/lib/montants";
 
 export type EntreeFacturationProjet = {
   /** CA signé HT du projet, recopié de l'opportunité gagnée. */
@@ -120,7 +121,7 @@ export function avertissementDepassement(
   if (etat.resteAFacturer === null) return null;
   if (montantHT <= etat.resteAFacturer + TOLERANCE) return null;
 
-  const dt = (m: number) => `${m.toFixed(3).replace(".", ",")} DT`;
+  const dt = (m: number) => `${nombreDT(m)} DT`;
   if (etat.resteAFacturer <= 0) {
     return `Le CA signé de ce projet (${dt(
       etat.caSigne ?? 0

@@ -6,6 +6,7 @@ import { emettreCertificatRAS } from "@/modules/tresorerie/actions/certificats-r
 import { detailRetenue } from "@/modules/tresorerie/services/certificat-ras";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { nombreDT } from "@/lib/montants";
 
 /**
  * Établir le certificat de retenue d'une facture reçue.
@@ -36,7 +37,7 @@ export type FacturePourCertificat = {
 };
 
 function dt(montant: number): string {
-  return `${montant.toFixed(3).replace(".", ",")} DT`;
+  return `${nombreDT(montant)} DT`;
 }
 
 export function CertificatRasFacture({

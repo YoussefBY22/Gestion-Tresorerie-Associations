@@ -3,6 +3,21 @@ import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
 export const TYPES_IMPOT = ["TVA", "IS", "RAS", "TCL", "TIMBRE", "AUTRE"] as const;
 export const PERIODICITES = ["MENSUELLE", "TRIMESTRIELLE", "ANNUELLE"] as const;
 
+export const LIBELLES_TYPE_IMPOT: Record<(typeof TYPES_IMPOT)[number], string> = {
+  TVA: "TVA",
+  IS: "Impôt sur les sociétés",
+  RAS: "Retenue à la source",
+  TCL: "TCL",
+  TIMBRE: "Droit de timbre",
+  AUTRE: "Autre",
+};
+
+export const LIBELLES_PERIODICITE: Record<(typeof PERIODICITES)[number], string> = {
+  MENSUELLE: "Mensuelle",
+  TRIMESTRIELLE: "Trimestrielle",
+  ANNUELLE: "Annuelle",
+};
+
 /**
  * Échéancier fiscal — story 06.8 (décision CDC §8 Q4 : gérer toute la
  * fiscalité dans l'application). Chaque obligation porte sa prochaine échéance ;

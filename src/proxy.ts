@@ -23,15 +23,10 @@ export const config = {
   matcher: [
     /*
      * Tout protéger sauf :
-     *  - /login et /api/auth (flux de connexion)
+     *  - /login, /mot-de-passe-oublie et /api/auth (flux de connexion)
      *  - /api/health (sonde de statut)
-     *  - /api/cron (protégé par CRON_SECRET — Vercel Cron n'a pas de session)
-     *  - /api/webhooks (protégé par secret partagé — WordPress n'a pas de session)
-     *  - /f/… (formulaires publics : un client, un candidat ou un partenaire
-     *          n'a pas de compte ; l'autorisation est portée par le jeton
-     *          aléatoire de l'URL, et la page ne lit rien d'autre)
      *  - assets Next et fichiers publics
      */
-    "/((?!login|f/|api/auth|api/health|api/cron|api/webhooks|_next/static|_next/image|favicon\\.ico|.*\\.(?:png|svg|jpg|jpeg|webp|ico)).*)",
+    "/((?!login|mot-de-passe-oublie|manifest\\.webmanifest|api/auth|api/health|_next/static|_next/image|favicon\\.ico|.*\\.(?:png|svg|jpg|jpeg|webp|ico)).*)",
   ],
 };

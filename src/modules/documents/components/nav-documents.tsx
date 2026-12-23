@@ -1,25 +1,12 @@
-import Link from "next/link";
+import { Onglets } from "@/components/ui/onglets";
 
-export function NavDocuments({ actif }: { actif: string }) {
-  const onglets = [
-    { href: "/documents", label: "Bibliothèque" },
-    { href: "/documents/catalogue", label: "Catalogue des modèles" },
-  ];
-  return (
-    <nav className="mb-6 flex flex-wrap gap-1 border-b border-border">
-      {onglets.map((o) => (
-        <Link
-          key={o.href}
-          href={o.href}
-          className={`rounded-t-md px-4 py-2 text-sm font-medium ${
-            o.href === actif
-              ? "border-b-2 border-primary text-primary"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-          }`}
-        >
-          {o.label}
-        </Link>
-      ))}
-    </nav>
-  );
+/** Onglets de l'espace Documents : même barre que les autres sections. */
+const ONGLETS_DOCUMENTS = [
+  { href: "/documents", libelle: "Bibliothèque", exact: true },
+  { href: "/documents/catalogue", libelle: "Catalogue des modèles" },
+];
+
+// L'onglet actif se déduit de l'adresse : plus besoin de le passer.
+export function NavDocuments() {
+  return <Onglets onglets={ONGLETS_DOCUMENTS} />;
 }

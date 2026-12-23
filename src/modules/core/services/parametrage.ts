@@ -97,7 +97,7 @@ const PARAMETRES_METIER: DefinitionParametre[] = [
     cle: "general.urlPublique",
     libelle: "Adresse publique de l'application",
     description:
-      "Base des liens partagés à l'extérieur (enquêtes, appels à candidatures). Sans elle, un lien copié pointerait vers localhost.",
+      "Base des liens envoyés par e-mail. Sans elle, un lien pointerait vers localhost.",
     type: "TEXTE",
     categorie: "GENERAL",
     defaut: "",
@@ -106,10 +106,18 @@ const PARAMETRES_METIER: DefinitionParametre[] = [
     cle: "apparence.couleurPrimaire",
     libelle: "Couleur principale",
     description:
-      "Couleur de la structure, en hexadécimal (ex. #2c4a7c). Elle habille les boutons, les liens et la barre latérale, et sert de couleur par défaut aux documents émis. Le thème sombre l'éclaircit automatiquement.",
+      "Couleur des boutons, liens et courbes, et couleur par défaut des documents émis. Le thème sombre l'éclaircit automatiquement.",
     type: "TEXTE",
     categorie: "APPARENCE",
     defaut: COULEUR_PRIMAIRE_DEFAUT,
+  },
+  {
+    cle: "apparence.couleurSecondaire",
+    libelle: "Couleur secondaire",
+    description: "Couleur de la barre latérale. Son texte passe en clair ou en sombre selon la teinte.",
+    type: "TEXTE",
+    categorie: "APPARENCE",
+    defaut: "#1b2331",
   },
   {
     cle: "apparence.themeDefaut",
@@ -126,6 +134,21 @@ const PARAMETRES_METIER: DefinitionParametre[] = [
     ],
   },
   {
+    cle: "apparence.fondConnexion",
+    libelle: "Fond de l'écran de connexion",
+    description: "Décor affiché derrière le formulaire de connexion. « Uni » convient aux ordinateurs modestes.",
+    type: "TEXTE",
+    categorie: "APPARENCE",
+    defaut: "aurore",
+    options: [
+      { valeur: "aurore", libelle: "Aurore" },
+      { valeur: "vagues", libelle: "Vagues" },
+      { valeur: "courbe", libelle: "Courbe de trésorerie" },
+      { valeur: "points", libelle: "Trame de points" },
+      { valeur: "uni", libelle: "Uni, sans animation" },
+    ],
+  },
+  {
     cle: "apparence.themeVerrouille",
     libelle: "Verrouiller le thème",
     description:
@@ -134,75 +157,12 @@ const PARAMETRES_METIER: DefinitionParametre[] = [
     categorie: "APPARENCE",
     defaut: false,
   },
-  {
-    cle: "integrations.whatsapp.actif",
-    libelle: "Raccourcis WhatsApp",
-    description:
-      "Affiche un bouton « Contacter sur WhatsApp » sur les fiches client, partenaire et cible internationale.",
-    type: "BOOLEEN",
-    categorie: "INTEGRATIONS",
-    defaut: true,
-  },
-  {
-    cle: "integrations.whatsapp.modeleMessage",
-    libelle: "Message WhatsApp pré-rempli",
-    description:
-      "Variables disponibles : {contact}, {organisation}, {structure}, {expediteur}.",
-    type: "TEXTE",
-    categorie: "INTEGRATIONS",
-    defaut:
-      "Bonjour {contact}, je suis {expediteur} de {structure}. Je me permets de vous contacter au sujet de notre collaboration.",
-  },
-  {
-    cle: "integrations.mailto.actif",
-    libelle: "Raccourcis e-mail",
-    description:
-      "Affiche un bouton « Écrire un e-mail » avec objet et corps pré-remplis.",
-    type: "BOOLEEN",
-    categorie: "INTEGRATIONS",
-    defaut: true,
-  },
-  {
-    cle: "metier.relanceProspectJours",
-    libelle: "Délai de relance d'un prospect (jours)",
-    description:
-      "Au-delà de ce délai sans interaction, le prospect est signalé comme à relancer.",
-    type: "NOMBRE",
-    categorie: "METIER",
-    defaut: 14,
-  },
-  {
-    cle: "metier.capaciteHebdoJH",
-    libelle: "Capacité hebdomadaire d'un membre (jours/homme)",
-    description:
-      "Base du calcul de charge des projets. Un membre de JE est un étudiant bénévole : une journée et demie de travail effectif par semaine est l'ordre de grandeur retenu.",
-    type: "NOMBRE",
-    categorie: "METIER",
-    defaut: 1.5,
-  },
-  {
-    cle: "metier.seuilSatisfactionClient",
-    libelle: "Seuil de satisfaction client (%)",
-    description:
-      "En dessous de ce seuil, la satisfaction est signalée en alerte (objectif du mandat : 93 %).",
-    type: "NOMBRE",
-    categorie: "METIER",
-    defaut: 93,
-  },
-  {
-    cle: "metier.frequenceRapportFinancier",
-    libelle: "Fréquence des rapports financiers",
-    description:
-      "Recommandation de l'audit financier 2025-2026 (§7.5) : adapter la périodicité au niveau réel d'activité.",
-    type: "TEXTE",
-    categorie: "METIER",
-    defaut: "TRIMESTRIELLE",
-    options: [
-      { valeur: "MENSUELLE", libelle: "Mensuelle" },
-      { valeur: "TRIMESTRIELLE", libelle: "Trimestrielle" },
-      { valeur: "SEMESTRIELLE", libelle: "Semestrielle" },
-    ],
-  },
+  /*
+   * Les raccourcis WhatsApp / e-mail et les règles métier (relance de
+   * prospects, capacité en jours/homme, seuil de satisfaction, fréquence des
+   * rapports) venaient de l'ancien ERP : aucun écran de la Trésorerie ne les
+   * lisait. Les proposer au réglage laissait croire qu'ils agissaient.
+   */
 ];
 
 /** Un paramètre d'activation par module désactivable, généré depuis le registre. */

@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Archive, ArrowLeft } from "lucide-react";
+import { Archive } from "lucide-react";
 import type { Types } from "mongoose";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
@@ -19,8 +18,8 @@ import {
   ListeChequesDettes,
   type LigneChequeDette,
 } from "@/modules/tresorerie/components/liste-cheques-dettes";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
+import { Champ, Liste } from "@/components/ui/champ";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,86 +81,69 @@ export default async function RegistreChequesDettesPage() {
 
   const enCours = lignes.filter((l) => l.statut === "EN_COURS");
 
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
         title="Registre des chèques et dettes"
-        description="Chèques émis ou reçus en circulation, dettes et pénalités en cours."
+        meta={lignes.length ? `${enCours.length} en cours sur ${lignes.length}` : undefined}
+        aide="Chèques émis ou reçus en circulation, dettes et pénalités en cours."
+        retour={{ href: "/tresorerie/registres", libelle: "Registres" }}
         actions={
-          <Link href="/tresorerie/registres">
-            <Button size="sm">
-              <ArrowLeft size={14} /> Registres
-            </Button>
-          </Link>
+          peutEcrire ? (
+            <BoutonPanneau libelle="Nouvelle ligne" titre="Nouveau chèque ou dette" ancre="nouveau">
+              <form action={enregistrerChequeOuDette} className="space-y-4">
+                <Champ libelle="Type">
+                  <Liste name="type">
+                    {TYPES_CHEQUE_DETTE.map((t) => (
+                      <option key={t} value={t}>
+                        {LIBELLES_TYPE_CHEQUE_DETTE[t]}
+                      </option>
+                    ))}
+                  </Liste>
+                </Champ>
+                <Champ libelle="Tiers">
+                  <Input name="tiers" required minLength={2} />
+                </Champ>
+                <Champ libelle="Montant (DT)">
+                  <Input name="montant" type="number" min={0.01} step="0.001" required className="tabular-nums" />
+                </Champ>
+                <div className="grid grid-cols-2 gap-3">
+                  <Champ libelle="Émission">
+                    <Input name="dateEmission" type="date" required defaultValue={aujourdhui} />
+                  </Champ>
+                  <Champ libelle="Échéance" facultatif>
+                    <Input name="dateEcheance" type="date" />
+                  </Champ>
+                </div>
+                <Champ libelle="Référence" facultatif aide="Numéro du chèque, de la convention…">
+                  <Input name="reference" />
+                </Champ>
+                <Button type="submit" className="w-full">
+                  Enregistrer
+                </Button>
+              </form>
+            </BoutonPanneau>
+          ) : null
         }
       />
-      <NavTresorerie actif="/tresorerie/registres" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
+      ) : lignes.length === 0 ? (
+        <EmptyState icon={<Archive size={28} />} title="Aucun chèque ni dette enregistré" />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <Card>
-            <CardHeader>
-              <CardTitle>{enCours.length} en cours sur {lignes.length}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {lignes.length === 0 ? (
-                <EmptyState icon={<Archive size={28} />} title="Aucune ligne enregistrée" />
-              ) : (
-                <ListeChequesDettes
-                  lignes={lignes}
-                  peutEcrire={peutEcrire}
-                  options={{
-                    types: TYPES_CHEQUE_DETTE,
-                    libellesType: LIBELLES_TYPE_CHEQUE_DETTE,
-                    statuts: STATUTS_CHEQUE_DETTE,
-                    libellesStatut: LIBELLES_STATUT_CHEQUE_DETTE,
-                  }}
-                />
-              )}
-            </CardContent>
-          </Card>
-
-          {peutEcrire ? (
-            <Card className="h-fit">
-              <CardHeader>
-                <CardTitle>Nouvelle ligne</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form action={enregistrerChequeOuDette} className="space-y-3">
-                  <label className="block text-sm">
-                    Type
-                    <select
-                      name="type"
-                      className="mt-1 flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
-                    >
-                      {TYPES_CHEQUE_DETTE.map((t) => (
-                        <option key={t} value={t}>
-                          {LIBELLES_TYPE_CHEQUE_DETTE[t]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Input name="tiers" required minLength={2} placeholder="Tiers *" />
-                  <Input name="montant" type="number" min={0.01} step="0.001" required placeholder="Montant (DT) *" />
-                  <label className="block text-sm">
-                    Date d&apos;émission
-                    <Input name="dateEmission" type="date" required className="mt-1" />
-                  </label>
-                  <label className="block text-sm">
-                    Échéance
-                    <Input name="dateEcheance" type="date" className="mt-1" />
-                  </label>
-                  <Input name="reference" placeholder="Référence (n° de chèque…)" />
-                  <Button type="submit" className="w-full">
-                    Enregistrer
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
-          ) : null}
-        </div>
+        <ListeChequesDettes
+          lignes={lignes}
+          peutEcrire={peutEcrire}
+          options={{
+            types: TYPES_CHEQUE_DETTE,
+            libellesType: LIBELLES_TYPE_CHEQUE_DETTE,
+            statuts: STATUTS_CHEQUE_DETTE,
+            libellesStatut: LIBELLES_STATUT_CHEQUE_DETTE,
+          }}
+        />
       )}
     </div>
   );

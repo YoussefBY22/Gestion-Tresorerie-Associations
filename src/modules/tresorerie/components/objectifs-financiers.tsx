@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CircleDot, Clock, Lock, Send, Trash2, X } from "lucide-react";
+import { Check, CircleDot, Clock, Lock, Pencil, Send, X } from "lucide-react";
 import {
   deciderSuppressionObjectif,
   deciderValidationObjectif,
   demanderSuppressionObjectif,
   majStatutObjectif,
+  modifierObjectifFinancier,
   supprimerObjectifFinancier,
 } from "@/modules/tresorerie/actions/tableau-bord";
+import { BoutonSupprimer } from "@/components/ui/bouton-supprimer";
 import {
   LIBELLES_STATUT_OBJECTIF,
   type StatutObjectifFinancier,
@@ -31,6 +33,8 @@ export type ObjectifVue = {
   kpiAssocie: string;
   cible: string;
   echeance: string;
+  /** AAAA-MM-JJ, pour le formulaire de modification. */
+  echeanceISO?: string;
   statut: StatutObjectifFinancier;
   verrouille: boolean;
   /** Décision du Président sur le verrouillage ; absent = Norme JE. */
@@ -87,6 +91,7 @@ function Objectif({
   peutValider: boolean;
 }) {
   const [demande, setDemande] = useState(false);
+  const [edition, setEdition] = useState(false);
   const grave = o.verrouille && o.enVigueur;
   const enAttente = o.validation === "EN_ATTENTE";
 
@@ -115,9 +120,7 @@ function Objectif({
           </p>
           {grave ? (
             <p className="mt-1 text-xs text-white/75">
-              {o.validation === "ACCEPTEE"
-                ? "Gravé par le Président — ni modifiable ni supprimable."
-                : "Imposé par la Norme JE — sa suppression demande l'accord du Président."}
+              {o.validation === "ACCEPTEE" ? "Validé par le président" : "Objectif de base"}
             </p>
           ) : null}
           {enAttente ? (
@@ -175,40 +178,68 @@ function Objectif({
             );
           })}
 
-          {peutEcrire && !o.verrouille ? (
-            <form
-              action={supprimerObjectifFinancier}
-              onSubmit={(e) => {
-                if (!window.confirm(`Supprimer l'objectif « ${o.libelle} » ?`)) {
-                  e.preventDefault();
-                }
-              }}
-            >
-              <input type="hidden" name="objectifId" value={o.id} />
+          {/* Tout objectif se corrige et se retire : un objectif de chiffre
+              d'affaires n'a pas de sens pour toutes les associations. */}
+          {peutEcrire ? (
+            <>
               <button
-                type="submit"
-                title="Supprimer cet objectif"
-                aria-label={`Supprimer l'objectif ${o.libelle}`}
-                className="rounded p-1.5 text-danger opacity-60 hover:bg-danger/10 hover:opacity-100"
+                type="button"
+                title="Modifier"
+                aria-label={`Modifier l'objectif ${o.libelle}`}
+                onClick={() => setEdition((e) => !e)}
+                className={`rounded p-1.5 transition-opacity ${
+                  grave ? "opacity-70 hover:bg-white/10 hover:opacity-100" : "text-muted-foreground opacity-70 hover:bg-muted hover:opacity-100"
+                }`}
               >
-                <Trash2 size={15} />
+                <Pencil size={15} />
               </button>
-            </form>
-          ) : null}
-
-          {peutEcrire && grave && !o.suppressionDemandee ? (
-            <button
-              type="button"
-              title="Demander au Président de retirer cet objectif"
-              aria-label={`Demander le retrait de l'objectif ${o.libelle}`}
-              onClick={() => setDemande((d) => !d)}
-              className="rounded p-1.5 opacity-70 hover:bg-white/10 hover:opacity-100"
-            >
-              <Send size={15} />
-            </button>
+              <span className={grave ? "rounded-md bg-card" : ""}>
+                <BoutonSupprimer
+                  action={supprimerObjectifFinancier}
+                  champs={{ objectifId: o.id }}
+                  objet={`l'objectif « ${o.libelle} »`}
+                />
+              </span>
+            </>
           ) : null}
         </div>
       </div>
+
+      {edition ? (
+        <form
+          action={async (donnees) => {
+            await modifierObjectifFinancier(donnees);
+            setEdition(false);
+          }}
+          className={`mt-3 grid gap-2 rounded-md p-3 sm:grid-cols-2 ${grave ? "bg-card text-foreground" : "bg-muted/50"}`}
+        >
+          <input type="hidden" name="objectifId" value={o.id} />
+          <label className="space-y-1 text-xs font-medium sm:col-span-2">
+            Objectif
+            <Input name="libelle" required minLength={2} defaultValue={o.libelle} className="h-9 text-sm font-normal" />
+          </label>
+          <label className="space-y-1 text-xs font-medium">
+            Cible
+            <Input name="cible" defaultValue={o.cible} placeholder="0 DT" className="h-9 text-sm font-normal" />
+          </label>
+          <label className="space-y-1 text-xs font-medium">
+            Indicateur suivi
+            <Input name="kpiAssocie" defaultValue={o.kpiAssocie} className="h-9 text-sm font-normal" />
+          </label>
+          <label className="space-y-1 text-xs font-medium">
+            Échéance
+            <Input name="echeance" type="date" defaultValue={o.echeanceISO ?? ""} className="h-9 text-sm font-normal" />
+          </label>
+          <div className="flex items-end justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setEdition(false)}>
+              Annuler
+            </Button>
+            <Button type="submit" size="sm">
+              Enregistrer
+            </Button>
+          </div>
+        </form>
+      ) : null}
 
       {/* Demande de retrait d'un objectif gravé */}
       {demande && grave ? (

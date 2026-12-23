@@ -36,20 +36,22 @@ describe("matcher du proxy", () => {
   it("laisse passer le flux de connexion et les sondes", () => {
     for (const chemin of [
       "/login",
+      "/mot-de-passe-oublie",
+      "/manifest.webmanifest",
+      "/icones/icone-192.png",
       "/api/auth/session",
       "/api/health",
-      "/api/cron/rappels",
-      "/api/webhooks/wordpress",
     ]) {
       expect(protege(chemin), `${chemin} devrait être public`).toBe(false);
     }
   });
 
-  it("laisse passer les formulaires publics", () => {
-    // Un client ou un candidat n'a pas de compte : sans cette exclusion, le
-    // lien d'enquête renverrait vers /login et personne ne répondrait.
-    expect(protege("/f/0123456789abcdef0123456789abcdef")).toBe(false);
-    expect(protege("/f/abc")).toBe(false);
+  it("protège les anciens chemins publics de l'ERP", () => {
+    // Formulaires publics, tâches planifiées et webhooks n'existent pas dans
+    // la Trésorerie : les laisser ouverts n'offrait qu'une surface d'attaque.
+    for (const chemin of ["/f/abc", "/api/cron/rappels", "/api/webhooks/wordpress"]) {
+      expect(protege(chemin), `${chemin} devrait être protégé`).toBe(true);
+    }
   });
 
   it("ne rend pas public tout ce qui commence par « f »", () => {

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Types } from "mongoose";
-import { AlertTriangle, Banknote, Coins, Trash2, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Banknote, ChevronRight, Coins, Paperclip, Trash2, Wallet } from "lucide-react";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
 import { connectDb } from "@/lib/db";
@@ -18,6 +18,7 @@ import {
   SENS_MOUVEMENT,
   comptePourMode,
   feuilleDeCompte,
+  type LigneJournal,
   soldeBancaireRetenu,
   soldesMensuels,
   type Compte,
@@ -35,22 +36,29 @@ import {
   supprimerReleveBancaire,
 } from "@/modules/tresorerie/actions/caisse";
 import { FormulaireConfirme } from "@/components/ui/formulaire-confirme";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
+import { ImportReleve } from "@/modules/tresorerie/components/import-releve";
+import type { OperationBanque } from "@/modules/tresorerie/services/rapprochement";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatCard } from "@/components/ui/stat-card";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
 import { AlerteDb } from "@/components/ui/alerte-db";
 import { EmptyState } from "@/components/ui/empty-state";
+import { nombreDT } from "@/lib/montants";
 
 export const dynamic = "force-dynamic";
 
 const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" });
 
 function dt(montant: number): string {
-  return montant.toFixed(3).replace(".", ",");
+  return nombreDT(montant);
+}
+
+function aujourdhuiISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 export default async function CaissePage({
@@ -69,6 +77,9 @@ export default async function CaissePage({
 
   let erreurDb: string | undefined;
   let lignes: ReturnType<typeof feuilleDeCompte>["lignes"] = [];
+  // Pour le rapprochement par import de relevé (calculé dans le navigateur).
+  let operationsBanque: OperationBanque[] = [];
+  let categories: string[] = [];
   let soldes = { caisse: 0, banque: 0, total: 0 };
   let mensuels: ReturnType<typeof soldesMensuels> = [];
   let initialCompte = 0;
@@ -99,7 +110,7 @@ export default async function CaissePage({
     if (mandat) {
       const [budget, fluxBruts, mouvementsBruts, releve] = await Promise.all([
         BudgetPrevisionnelModel.findOne({ mandat: mandat._id })
-          .select("soldeInitial soldeInitialCaisse")
+          .select("soldeInitial soldeInitialCaisse lignes.libelle")
           .lean(),
         FluxTresorerieModel.find({ mandat: mandat._id })
           .sort({ date: 1, createdAt: 1 })
@@ -138,6 +149,7 @@ export default async function CaissePage({
 
       // Les flux antérieurs à l'ajout du champ `compte` n'en ont pas : on le
       // déduit alors du mode de paiement plutôt que de les ranger tous en banque.
+      categories = [...new Set((budget?.lignes ?? []).map((l) => l.libelle).filter(Boolean) as string[])];
       const flux: FluxPourCaisse[] = fluxBruts.map((f) => ({
         type: f.type as "ENCAISSEMENT" | "DECAISSEMENT",
         compte: (f.compte as Compte) ?? comptePourMode(f.modePaiement),
@@ -146,7 +158,19 @@ export default async function CaissePage({
         tiers: f.tiers,
         categorie: f.categorie,
         justificatifRef: f.justificatifRef,
+        id: String(f._id),
+        facture: f.facture ? String(f.facture) : null,
+        piece: f.pieceFichierId ? `/api/tresorerie/flux/${String(f._id)}/piece` : null,
       }));
+      operationsBanque = flux
+        .filter((f) => f.compte === "BANQUE")
+        .map((f) => ({
+          id: f.id ?? "",
+          date: f.date.toISOString().slice(0, 10),
+          montant: f.montant,
+          entree: f.type === "ENCAISSEMENT",
+          tiers: f.tiers,
+        }));
       const mouvements: MouvementInterne[] = mouvementsBruts.map((m) => ({
         sens: m.sens as MouvementInterne["sens"],
         montant: m.montant,
@@ -176,230 +200,24 @@ export default async function CaissePage({
 
   const sansJustificatif = lignes.filter((l) => l.sansJustificatif).length;
 
+  const aujourdhui = aujourdhuiISO();
+
   return (
     <div>
       <PageHeader
         title="Caisse et banque"
-        description="Feuille chronologique par avoir, avec solde après chaque opération — le PV de caisse attendu à l'audit. Un virement entre la caisse et le compte n'est ni une recette ni une dépense."
-      />
-      <NavTresorerie actif="/tresorerie/caisse" />
-
-      {erreurDb ? (
-        <AlerteDb erreur={erreurDb} />
-      ) : (
-        <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
-              label="Solde caisse"
-              value={`${dt(soldes.caisse)} DT`}
-              icon={<Coins className="h-5 w-5" />}
-            />
-            <StatCard
-              label="Solde bancaire"
-              value={`${dt(soldes.banque)} DT`}
-              hint={
-                banque.source === "RELEVE"
-                  ? `Relevé du ${dernierReleve?.date}${
-                      banque.ecart
-                        ? ` · écart de ${dt(banque.ecart)} DT avec les écritures`
-                        : " · concorde avec les écritures"
-                    }`
-                  : "Calculé faute de relevé — saisissez le solde réel du compte"
-              }
-              icon={<Banknote className="h-5 w-5" />}
-              className={
-                banque.source === "CALCULE"
-                  ? "border-warning"
-                  : banque.ecart
-                    ? "border-warning"
-                    : "border-success"
-              }
-            />
-            <StatCard
-              label="Total des avoirs"
-              value={`${dt(soldes.total)} DT`}
-              icon={<Wallet className="h-5 w-5" />}
-            />
-            <StatCard
-              label="Sans justificatif"
-              value={sansJustificatif}
-              hint={
-                sansJustificatif
-                  ? "Bloque la clôture mensuelle"
-                  : "Toutes les pièces sont là"
-              }
-              icon={<AlertTriangle className="h-5 w-5" />}
-            />
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex flex-wrap items-center gap-3">
-                    <span>Feuille — {LIBELLES_COMPTE[compte]}</span>
-                    <span className="flex gap-1">
-                      {(["CAISSE", "BANQUE"] as Compte[]).map((c) => (
-                        <a
-                          key={c}
-                          href={`/tresorerie/caisse?compte=${c}`}
-                          className={`rounded-md px-3 py-1 text-xs font-medium ${
-                            c === compte
-                              ? "bg-primary text-primary-foreground"
-                              : "border border-border text-muted-foreground hover:bg-muted"
-                          }`}
-                        >
-                          {LIBELLES_COMPTE[c]}
-                        </a>
-                      ))}
-                    </span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {lignes.length === 0 ? (
-                    <EmptyState
-                      title="Aucune opération"
-                      description="Les encaissements et décaissements de ce compte apparaîtront ici, dans l'ordre chronologique."
-                    />
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[640px] text-sm">
-                        <thead>
-                          <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
-                            <th className="py-2">Date</th>
-                            <th className="py-2">Libellé</th>
-                            <th className="py-2">Réf.</th>
-                            <th className="py-2 text-right">Débit</th>
-                            <th className="py-2 text-right">Crédit</th>
-                            <th className="py-2 text-right">Solde</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr className="border-b border-border text-muted-foreground">
-                            <td className="py-2" colSpan={5}>
-                              Solde initial
-                            </td>
-                            <td className="py-2 text-right font-medium">
-                              {dt(initialCompte)}
-                            </td>
-                          </tr>
-                          {lignes.map((l, i) => (
-                            <tr
-                              key={i}
-                              className="border-b border-border last:border-0"
-                            >
-                              <td className="py-2 whitespace-nowrap">
-                                {df.format(l.date)}
-                              </td>
-                              <td className="py-2">
-                                {l.libelle}
-                                {l.sansJustificatif ? (
-                                  <Badge variant="warning" className="ml-2">
-                                    sans pièce
-                                  </Badge>
-                                ) : null}
-                              </td>
-                              <td className="py-2 text-xs text-muted-foreground">
-                                {l.reference || "—"}
-                              </td>
-                              <td className="py-2 text-right">
-                                {l.debit ? dt(l.debit) : ""}
-                              </td>
-                              <td className="py-2 text-right">
-                                {l.credit ? dt(l.credit) : ""}
-                              </td>
-                              <td className="py-2 text-right font-medium">
-                                {dt(l.soldeCourant)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Soldes mensuels</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {mensuels.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      Aucun mouvement enregistré sur le mandat.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[560px] text-sm">
-                        <thead>
-                          <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
-                            <th className="py-2">Mois</th>
-                            <th className="py-2 text-right">Entrées</th>
-                            <th className="py-2 text-right">Sorties</th>
-                            <th className="py-2 text-right">Caisse</th>
-                            <th className="py-2 text-right">Banque</th>
-                            <th className="py-2 text-right">Total</th>
-                            {peutEcrire ? <th className="py-2" /> : null}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {mensuels.map((m) => (
-                            <tr
-                              key={m.mois}
-                              className="border-b border-border last:border-0"
-                            >
-                              <td className="py-2">{m.mois}</td>
-                              <td className="py-2 text-right text-success">
-                                {m.entrees ? dt(m.entrees) : "—"}
-                              </td>
-                              <td className="py-2 text-right text-danger">
-                                {m.sorties ? dt(m.sorties) : "—"}
-                              </td>
-                              <td className="py-2 text-right">{dt(m.caisse)}</td>
-                              <td className="py-2 text-right">{dt(m.banque)}</td>
-                              <td className="py-2 text-right font-medium">
-                                {dt(m.total)}
-                              </td>
-                              {peutEcrire ? (
-                                <td className="py-2 pl-3 text-right">
-                                  <form action={genererRapportMensuel}>
-                                    <input
-                                      type="hidden"
-                                      name="mois"
-                                      value={m.mois}
-                                    />
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      type="submit"
-                                    >
-                                      Rapport
-                                    </Button>
-                                  </form>
-                                </td>
-                              ) : null}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-
-            {peutEcrire ? (
-              <div className="space-y-6">
-                <Card className="h-fit">
-                  <CardHeader>
-                    <CardTitle>Solde relevé du compte</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <form action={enregistrerReleveBancaire} className="space-y-3">
-                      <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                        Les écritures saisies donnent{" "}
-                        <span className="font-medium text-foreground">
+        aide="Un virement entre la caisse et la banque n'est ni une recette ni une dépense."
+        actions={
+          peutEcrire && !erreurDb ? (
+            <>
+              <BoutonPanneau libelle="Importer un relevé" titre="Rapprochement bancaire" variante="outline">
+                <ImportReleve operations={operationsBanque} categories={categories} />
+              </BoutonPanneau>
+              <BoutonPanneau libelle="Saisir un relevé" titre="Relevé bancaire" variante="outline">
+                <form action={enregistrerReleveBancaire} className="space-y-3">
+                      <p className="text-sm text-muted-foreground">
+                        Écritures :{" "}
+                        <span className="font-medium text-foreground tabular-nums">
                           {dt(
                             banque.ecart === null
                               ? soldes.banque
@@ -407,9 +225,6 @@ export default async function CaissePage({
                           )}{" "}
                           DT
                         </span>
-                        . Portez ici ce que dit réellement le relevé de la
-                        banque : c&apos;est lui qui fera foi, et l&apos;écart
-                        entre les deux devient le rapprochement à expliquer.
                       </p>
                       <label className="block text-sm">
                         Solde du relevé (DT)
@@ -428,7 +243,7 @@ export default async function CaissePage({
                       </label>
                       <label className="block text-sm">
                         Date du relevé
-                        <Input name="date" type="date" required className="mt-1" />
+                        <Input name="date" type="date" required defaultValue={aujourdhui} className="mt-1" />
                       </label>
                       <label className="block text-sm">
                         Référence
@@ -472,25 +287,17 @@ export default async function CaissePage({
                         </FormulaireConfirme>
                       </div>
                     ) : null}
-                  </CardContent>
-                </Card>
-
-                <Card className="h-fit">
-                  <CardHeader>
-                    <CardTitle>Retrait / versement</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <form
+              </BoutonPanneau>
+              <BoutonPanneau libelle="Retrait ou versement">
+                <form
                       action={enregistrerMouvementInterne}
                       className="space-y-3"
                     >
-                      <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                      <p className="text-sm text-muted-foreground">
                         Disponible en caisse :{" "}
-                        <span className="font-medium text-foreground">
+                        <span className="font-medium text-foreground tabular-nums">
                           {dt(soldes.caisse)} DT
                         </span>
-                        . Un versement au-delà est refusé — une caisse
-                        négative n&apos;existe pas.
                       </p>
                       <label className="block text-sm">
                         Sens
@@ -519,7 +326,7 @@ export default async function CaissePage({
                       </label>
                       <label className="block text-sm">
                         Date
-                        <Input name="date" type="date" required className="mt-1" />
+                        <Input name="date" type="date" required defaultValue={aujourdhui} className="mt-1" />
                       </label>
                       <label className="block text-sm">
                         Référence
@@ -532,10 +339,6 @@ export default async function CaissePage({
                       <Button type="submit" className="w-full">
                         Enregistrer
                       </Button>
-                      <p className="text-xs text-muted-foreground">
-                        Un virement interne ne modifie pas le total des avoirs :
-                        il n&apos;apparaît ni en recette ni en dépense au budget.
-                      </p>
                     </form>
 
                     {virements.length > 0 ? (
@@ -571,13 +374,291 @@ export default async function CaissePage({
                         ))}
                       </ul>
                     ) : null}
-                  </CardContent>
-                </Card>
-              </div>
-            ) : null}
+              </BoutonPanneau>
+            </>
+          ) : undefined
+        }
+      />
+
+      {erreurDb ? (
+        <AlerteDb erreur={erreurDb} />
+      ) : (
+        <>
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              label="Solde caisse"
+              value={`${dt(soldes.caisse)} DT`}
+              icon={<Coins className="h-5 w-5" />}
+            />
+            <StatCard
+              label="Solde bancaire"
+              value={`${dt(soldes.banque)} DT`}
+              hint={
+                banque.source === "RELEVE"
+                  ? `Relevé du ${dernierReleve?.date}${
+                      banque.ecart
+                        ? ` · écart de ${dt(banque.ecart)} DT avec les écritures`
+                        : " · concorde avec les écritures"
+                    }`
+                  : "Calculé : aucun relevé saisi"
+              }
+              icon={<Banknote className="h-5 w-5" />}
+              alerte={banque.source === "RELEVE" && Boolean(banque.ecart)}
+            />
+            <StatCard
+              label="Trésorerie totale"
+              value={`${dt(soldes.total)} DT`}
+              hint="Caisse et banque"
+              icon={<Wallet className="h-5 w-5" />}
+              principale
+            />
+            <StatCard
+              label="Sans justificatif"
+              value={sansJustificatif}
+              hint={
+                sansJustificatif
+                  ? "Bloque la clôture mensuelle"
+                  : "Toutes les pièces sont là"
+              }
+              icon={<AlertTriangle className="h-5 w-5" />}
+            />
+          </div>
+
+          <div>
+            <div className="space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex flex-wrap items-center gap-3">
+                    <span>Feuille — {LIBELLES_COMPTE[compte]}</span>
+                    <span className="flex gap-1">
+                      {(["CAISSE", "BANQUE"] as Compte[]).map((c) => (
+                        <a
+                          key={c}
+                          href={`/tresorerie/caisse?compte=${c}`}
+                          className={`rounded-md px-3 py-1 text-xs font-medium ${
+                            c === compte
+                              ? "bg-primary text-primary-foreground"
+                              : "border border-border text-muted-foreground hover:bg-muted"
+                          }`}
+                        >
+                          {LIBELLES_COMPTE[c]}
+                        </a>
+                      ))}
+                    </span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {lignes.length === 0 ? (
+                    <EmptyState
+                      title="Aucune opération"
+                      description="Les encaissements et décaissements de ce compte apparaîtront ici, dans l'ordre chronologique."
+                    />
+                  ) : (
+                    <FeuilleParMois lignes={lignes} soldeInitial={initialCompte} />
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Soldes mensuels</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {mensuels.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      Aucun mouvement enregistré sur le mandat.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[560px] text-sm">
+                        <thead>
+                          <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                            <th className="py-2">Mois</th>
+                            <th className="py-2 text-right">Entrées</th>
+                            <th className="py-2 text-right">Sorties</th>
+                            <th className="py-2 text-right">Caisse</th>
+                            <th className="py-2 text-right">Banque</th>
+                            <th className="py-2 text-right">Total</th>
+                            {peutEcrire ? <th className="py-2" /> : null}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {mensuels.map((m) => (
+                            <tr
+                              key={m.mois}
+                              className="border-b border-border last:border-0"
+                            >
+                              <td className="py-2 first-letter:uppercase">{new Intl.DateTimeFormat("fr-FR", { month: "short", year: "numeric" }).format(new Date(`${m.mois}-15`))}</td>
+                              <td className="py-2 text-right text-success">
+                                {m.entrees ? dt(m.entrees) : "—"}
+                              </td>
+                              <td className="py-2 text-right text-danger">
+                                {m.sorties ? dt(m.sorties) : "—"}
+                              </td>
+                              <td className="py-2 text-right">{dt(m.caisse)}</td>
+                              <td className="py-2 text-right">{dt(m.banque)}</td>
+                              <td className="py-2 text-right font-medium">
+                                {dt(m.total)}
+                              </td>
+                              {peutEcrire ? (
+                                <td className="py-2 pl-3 text-right">
+                                  <form action={genererRapportMensuel}>
+                                    <input
+                                      type="hidden"
+                                      name="mois"
+                                      value={m.mois}
+                                    />
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      type="submit"
+                                    >
+                                      Rapport
+                                    </Button>
+                                  </form>
+                                </td>
+                              ) : null}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Feuille de compte, mois par mois.
+ *
+ * Une ligne par opération, dans l'ordre chronologique, avec le solde après
+ * chacune — c'est le PV de caisse de l'audit. Regroupée par mois repliables
+ * (le dernier ouvert) : sur un exercice entier, une seule table de plusieurs
+ * centaines de lignes ne se parcourait plus. Les entrées sont en vert, les
+ * sorties en rouge, et chaque référence mène à sa pièce.
+ */
+function FeuilleParMois({
+  lignes,
+  soldeInitial,
+}: {
+  lignes: LigneJournal[];
+  soldeInitial: number;
+}) {
+  const fmtMois = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" });
+  const fmtJour = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short" });
+  const mois = new Map<string, LigneJournal[]>();
+  for (const l of lignes) {
+    const cle = `${l.date.getFullYear()}-${String(l.date.getMonth() + 1).padStart(2, "0")}`;
+    mois.set(cle, [...(mois.get(cle) ?? []), l]);
+  }
+  const groupes = [...mois.entries()];
+
+  return (
+    <div className="space-y-2">
+      <p className="flex items-baseline justify-between px-1 text-[13px] text-muted-foreground">
+        <span>Solde initial</span>
+        <span className="font-medium tabular-nums text-foreground">{dt(soldeInitial)}</span>
+      </p>
+      {groupes.map(([cle, ls], i) => {
+        const entrees = ls.reduce((s, l) => s + l.credit, 0);
+        const sorties = ls.reduce((s, l) => s + l.debit, 0);
+        const fin = ls[ls.length - 1].soldeCourant;
+        const libelle = fmtMois.format(ls[0].date);
+        return (
+          <details
+            key={cle}
+            open={i === groupes.length - 1}
+            className="group overflow-hidden rounded-lg border border-border"
+          >
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 bg-muted/40 px-3 py-2 text-sm hover:bg-muted/70">
+              <ChevronRight
+                size={14}
+                aria-hidden
+                className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+              />
+              <span className="font-medium first-letter:uppercase">{libelle}</span>
+              <span className="text-xs text-muted-foreground">{ls.length} opération{ls.length > 1 ? "s" : ""}</span>
+              <span className="ml-auto flex flex-wrap items-baseline gap-x-4 text-xs tabular-nums">
+                <span className="text-success">+{dt(entrees)}</span>
+                <span className="text-danger">{"\u2212"}{dt(sorties)}</span>
+                <span className={`font-semibold ${fin < 0 ? "text-danger" : "text-foreground"}`}>{dt(fin)}</span>
+              </span>
+            </summary>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] text-sm">
+                <thead>
+                  <tr className="h-8 border-y border-border text-left text-xs text-muted-foreground">
+                    <th className="w-20 px-3 font-medium">Date</th>
+                    <th className="px-3 font-medium">Libellé</th>
+                    <th className="w-36 px-3 font-medium">Pièce</th>
+                    <th className="w-32 px-3 text-right font-medium">Entrée</th>
+                    <th className="w-32 px-3 text-right font-medium">Sortie</th>
+                    <th className="w-36 px-3 text-right font-medium">Solde</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ls.map((l, j) => (
+                    <tr key={j} className="h-10 border-b border-border/60 last:border-0 hover:bg-muted/40">
+                      <td className="whitespace-nowrap px-3 text-[13px] tabular-nums text-muted-foreground">
+                        {fmtJour.format(l.date)}
+                      </td>
+                      <td className="max-w-0 px-3">
+                        <span className="flex min-w-0 items-center gap-2">
+                          {l.interne ? (
+                            <ArrowLeftRight size={13} className="shrink-0 text-muted-foreground" aria-label="Mouvement interne" />
+                          ) : null}
+                          <span className="truncate" title={l.libelle}>
+                            {l.libelle}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-3 text-xs">
+                        {l.lien ? (
+                          <a
+                            href={l.lien.href}
+                            title={l.lien.titre}
+                            {...(l.lien.externe ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                            className="inline-flex max-w-full items-center gap-1 truncate text-primary hover:underline"
+                          >
+                            <Paperclip size={12} aria-hidden className="shrink-0" />
+                            <span className="truncate">{l.reference || "Voir"}</span>
+                          </a>
+                        ) : l.sansJustificatif ? (
+                          <span className="inline-flex items-center gap-1 text-warning">
+                            <AlertTriangle size={12} aria-hidden /> Manquante
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">{l.reference || "—"}</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-3 text-right tabular-nums text-success">
+                        {l.credit ? `+${dt(l.credit)}` : ""}
+                      </td>
+                      <td className="whitespace-nowrap px-3 text-right tabular-nums text-danger">
+                        {l.debit ? `\u2212${dt(l.debit)}` : ""}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-3 text-right font-medium tabular-nums ${
+                          l.soldeCourant < 0 ? "text-danger" : ""
+                        }`}
+                      >
+                        {dt(l.soldeCourant)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        );
+      })}
     </div>
   );
 }

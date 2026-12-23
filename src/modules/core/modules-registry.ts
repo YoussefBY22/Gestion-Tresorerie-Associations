@@ -16,8 +16,24 @@
 
 import type { ModuleCode } from "./rbac";
 
-/** Regroupement dans la navigation. */
-export type SectionNav = "general" | "metier" | "administration" | "developpement";
+/**
+ * Regroupement dans la navigation.
+ *
+ * L'application ne compte qu'un module métier, la trésorerie : ses sections
+ * sont donc des entrées de premier niveau, rangées par usage (tenir les
+ * comptes, facturer, déclarer…), et non cachées derrière un onglet unique
+ * « Trésorerie » qui ouvrait une seconde barre de dix onglets.
+ */
+export type SectionNav =
+  | "general"
+  | "comptes"
+  | "facturation"
+  | "registres"
+  | "fiscalite"
+  | "pilotage"
+  | "metier"
+  | "administration"
+  | "developpement";
 
 export type DefinitionModule = {
   code: ModuleCode;
@@ -101,10 +117,16 @@ export const MODULES_DESACTIVABLES = MODULES_REGISTRE.filter(
 );
 
 /** Libellés des sections de navigation. */
+/** Titre de section. Vide : les entrées s'affichent sans titre au-dessus. */
 export const LIBELLES_SECTION: Record<SectionNav, string> = {
-  general: "Général",
+  general: "",
+  comptes: "Comptes",
+  facturation: "Facturation",
+  registres: "Registres",
+  fiscalite: "Fiscalité",
+  pilotage: "Pilotage",
   metier: "Modules",
-  administration: "Administration",
+  administration: "Système",
   developpement: "Développement",
 };
 

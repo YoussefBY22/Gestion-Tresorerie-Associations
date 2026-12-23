@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Gift } from "lucide-react";
+import { Gift } from "lucide-react";
 import type { Types } from "mongoose";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
@@ -21,8 +20,8 @@ import {
   ListeDons,
   type LigneDon,
 } from "@/modules/tresorerie/components/liste-dons";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
+import { Champ, Liste } from "@/components/ui/champ";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,117 +83,109 @@ export default async function RegistreDonsPage() {
 
   const sansCin = lignes.filter((l) => l.nature === "NUMERAIRE" && !l.cin).length;
 
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
-        title="Registre des dons"
-        description="Aides, dons, donations et legs — en numéraire ou en nature, d'origine publique ou privée, nationale ou étrangère."
+        title="Registre des aides, dons, donations et legs"
+        meta={lignes.length ? `${lignes.length} don${lignes.length > 1 ? "s" : ""}` : undefined}
+        aide="Aides, dons et legs, en numéraire ou en nature, d'origine publique ou privée."
+        retour={{ href: "/tresorerie/registres", libelle: "Registres" }}
         actions={
-          <Link href="/tresorerie/registres">
-            <Button size="sm">
-              <ArrowLeft size={14} /> Registres
-            </Button>
-          </Link>
-        }
-      />
-      <NavTresorerie actif="/tresorerie/registres" />
-
-      {erreurDb ? (
-        <AlerteDb erreur={erreurDb} />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <Card>
-            <CardHeader>
-              <CardTitle>{lignes.length} don(s)</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {sansCin > 0 ? (
-                <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">
-                  {sansCin} don(s) en numéraire sans CIN — le reçu doit pourtant le
-                  porter (décret-loi 2011-88).
-                </p>
-              ) : null}
-              {lignes.length === 0 ? (
-                <EmptyState icon={<Gift size={28} />} title="Aucun don enregistré" />
-              ) : (
-                <ListeDons
-                  lignes={lignes}
-                  peutEcrire={peutEcrire}
-                  options={{
-                    natures: NATURES_DON,
-                    libellesNature: LIBELLES_NATURE_DON,
-                    origines: ORIGINES_DON,
-                    libellesOrigine: LIBELLES_ORIGINE_DON,
-                    provenances: PROVENANCES_DON,
-                    libellesProvenance: LIBELLES_PROVENANCE_DON,
-                  }}
-                />
-              )}
-            </CardContent>
-          </Card>
-
-          {peutEcrire ? (
-            <Card className="h-fit">
-              <CardHeader>
-                <CardTitle>Nouveau don</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form action={enregistrerDon} className="space-y-3">
-                  <Input name="donateur" required minLength={2} placeholder="Donateur *" />
-                  <Input name="cin" placeholder="CIN (obligatoire si numéraire, personne physique)" />
-                  <label className="block text-sm">
-                    Nature
-                    <select
-                      name="nature"
-                      className="mt-1 flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
-                    >
+          peutEcrire ? (
+            <BoutonPanneau libelle="Nouveau don" ancre="nouveau">
+              <form action={enregistrerDon} className="space-y-4">
+                <Champ libelle="Donateur">
+                  <Input name="donateur" required minLength={2} />
+                </Champ>
+                <Champ
+                  libelle="CIN"
+                  facultatif
+                  aide="Obligatoire pour un don en numéraire d'une personne physique : le reçu doit la porter (décret-loi 2011-88)."
+                >
+                  <Input name="cin" inputMode="numeric" />
+                </Champ>
+                <div className="grid grid-cols-2 gap-3">
+                  <Champ libelle="Nature">
+                    <Liste name="nature">
                       {NATURES_DON.map((n) => (
                         <option key={n} value={n}>
                           {LIBELLES_NATURE_DON[n]}
                         </option>
                       ))}
-                    </select>
-                  </label>
-                  <Input name="montant" type="number" min={0} step="0.001" placeholder="Montant (DT, si numéraire)" />
-                  <Input name="descriptionNature" placeholder="Description du bien (si en nature)" />
-                  <label className="block text-sm">
-                    Origine
-                    <select
-                      name="origine"
-                      className="mt-1 flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
-                    >
+                    </Liste>
+                  </Champ>
+                  <Champ libelle="Date">
+                    <Input name="date" type="date" required defaultValue={aujourdhui} />
+                  </Champ>
+                </div>
+                <Champ libelle="Montant (DT)" aide="Pour un don en numéraire.">
+                  <Input name="montant" type="number" min={0} step="0.001" className="tabular-nums" />
+                </Champ>
+                <Champ libelle="Description du bien" facultatif aide="Pour un don en nature.">
+                  <Input name="descriptionNature" />
+                </Champ>
+                <div className="grid grid-cols-2 gap-3">
+                  <Champ libelle="Origine">
+                    <Liste name="origine">
                       {ORIGINES_DON.map((o) => (
                         <option key={o} value={o}>
                           {LIBELLES_ORIGINE_DON[o]}
                         </option>
                       ))}
-                    </select>
-                  </label>
-                  <label className="block text-sm">
-                    Provenance
-                    <select
-                      name="provenance"
-                      className="mt-1 flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
-                    >
-                      {PROVENANCES_DON.map((p) => (
-                        <option key={p} value={p}>
-                          {LIBELLES_PROVENANCE_DON[p]}
+                    </Liste>
+                  </Champ>
+                  <Champ libelle="Provenance">
+                    <Liste name="provenance">
+                      {PROVENANCES_DON.map((v) => (
+                        <option key={v} value={v}>
+                          {LIBELLES_PROVENANCE_DON[v]}
                         </option>
                       ))}
-                    </select>
-                  </label>
-                  <label className="block text-sm">
-                    Date
-                    <Input name="date" type="date" required className="mt-1" />
-                  </label>
-                  <Input name="objet" placeholder="Objet du don" />
-                  <Button type="submit" className="w-full">
-                    Enregistrer
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
+                    </Liste>
+                  </Champ>
+                </div>
+                <Champ libelle="Objet" facultatif>
+                  <Input name="objet" />
+                </Champ>
+                <Button type="submit" className="w-full">
+                  Enregistrer le don
+                </Button>
+              </form>
+            </BoutonPanneau>
+          ) : null
+        }
+      />
+
+      {erreurDb ? (
+        <AlerteDb erreur={erreurDb} />
+      ) : (
+        <div className="space-y-3">
+          {sansCin > 0 ? (
+            <p
+              className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]"
+              title="Le reçu d'un don en numéraire doit porter la CIN du donateur (décret-loi 2011-88)."
+            >
+              {sansCin} don{sansCin > 1 ? "s" : ""} en numéraire sans CIN
+            </p>
           ) : null}
+          {lignes.length === 0 ? (
+            <EmptyState icon={<Gift size={28} />} title="Aucun don enregistré" />
+          ) : (
+            <ListeDons
+              lignes={lignes}
+              peutEcrire={peutEcrire}
+              options={{
+                natures: NATURES_DON,
+                libellesNature: LIBELLES_NATURE_DON,
+                origines: ORIGINES_DON,
+                libellesOrigine: LIBELLES_ORIGINE_DON,
+                provenances: PROVENANCES_DON,
+                libellesProvenance: LIBELLES_PROVENANCE_DON,
+              }}
+            />
+          )}
         </div>
       )}
     </div>

@@ -23,6 +23,14 @@ export const LIBELLES_CATEGORIE_BIEN: Record<
 
 export const ETATS_BIEN = ["NEUF", "BON", "USAGE", "HORS_SERVICE", "CEDE"] as const;
 
+export const LIBELLES_ETAT_BIEN: Record<(typeof ETATS_BIEN)[number], string> = {
+  NEUF: "Neuf",
+  BON: "Bon état",
+  USAGE: "Usagé",
+  HORS_SERVICE: "Hors service",
+  CEDE: "Cédé",
+};
+
 export const MOTIFS_MOUVEMENT = [
   "ENTREE",
   "SORTIE_PROJET",

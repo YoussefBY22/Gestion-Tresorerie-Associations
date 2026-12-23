@@ -1,7 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import Link from "next/link";
 import { Types } from "mongoose";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
 import { connectDb } from "@/lib/db";
@@ -61,30 +60,19 @@ export default async function FicheDocumentPage({
     <div>
       <PageHeader
         title={document.titre}
-        description={`${modele?.libelle ?? document.modele} — référence ${document.reference}`}
+        meta={`${modele?.libelle ?? document.modele} · ${document.reference}`}
+        retour={{ href: "/documents", libelle: "Documents" }}
         actions={
-          <>
-            <Link href="/documents">
-              <Button variant="outline" size="sm">
-                <ArrowLeft className="h-4 w-4" />
-                Bibliothèque
-              </Button>
-            </Link>
-            <a
-              href={`/api/documents/${id}/fichier`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Button size="sm">
-                <ExternalLink className="h-4 w-4" />
-                Ouvrir le PDF
-              </Button>
-            </a>
-          </>
+          <a href={`/api/documents/${id}/fichier`} target="_blank" rel="noopener noreferrer">
+            <Button size="sm" variant="outline">
+              <ExternalLink className="h-4 w-4" />
+              Ouvrir le PDF
+            </Button>
+          </a>
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Aperçu direct : le PDF est servi par une route protégée, pas par
             une URL publique — l'iframe passe par la session de l'utilisateur. */}
         <Card className="overflow-hidden">
@@ -168,14 +156,14 @@ export default async function FicheDocumentPage({
                     minLength={3}
                     placeholder="Motif d'annulation"
                   />
-                  <Button type="submit" variant="outline" className="w-full">
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    className="w-full"
+                    title="Le document reste consultable et sa référence reste consommée : c'est ce qu'exige une piste d'audit sur des pièces numérotées."
+                  >
                     Annuler le document
                   </Button>
-                  <p className="text-xs text-muted-foreground">
-                    Le document reste consultable et sa référence reste
-                    consommée : c&apos;est ce qu&apos;exige une piste
-                    d&apos;audit sur des pièces numérotées.
-                  </p>
                 </form>
               </CardContent>
             </Card>

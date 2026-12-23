@@ -45,6 +45,7 @@ import {
   PanneauProprietes,
 } from "@/modules/tresorerie/components/canevas-proprietes";
 import { Button } from "@/components/ui/button";
+import { confirmer } from "@/components/ui/confirmation";
 
 /**
  * Éditeur de canevas — on pose les blocs à la souris, ils restent où on les
@@ -343,7 +344,7 @@ export function CanevasEditeur({
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[250px_1fr_300px]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[250px_1fr_300px]">
       {/* ------------------------------------------------ Palette --- */}
       <div className="space-y-4">
         <Encart titre="Ajouter">
@@ -657,8 +658,8 @@ export function CanevasEditeur({
             <button
               type="button"
               disabled={!peutEcrire}
-              onClick={() => {
-                if (!window.confirm(`Supprimer ${selection.length} blocs de la page ?`)) return;
+              onClick={async () => {
+                if (!(await confirmer(`Supprimer ${selection.length} blocs de la page ?`))) return;
                 majCanevas({
                   ...canevas,
                   blocs: canevas.blocs.filter((b) => !selection.includes(b.id)),
@@ -1110,7 +1111,7 @@ function ApercuPdf({
 
   return (
     <details className="rounded-lg border border-border">
-      <summary className="cursor-pointer px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+      <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-muted-foreground">
         Aperçu PDF
       </summary>
       {source ? (
@@ -1167,12 +1168,13 @@ function FormatDeLaPage({
                 ? `${perdus} bloc(s) dépassent de ce format et seront resserrés dans la page.`
                 : FORMATS_PAGE[format].libelle
             }
-            onClick={() => {
+            onClick={async () => {
               if (
                 perdus > 0 &&
-                !window.confirm(
-                  `Passer en ${FORMATS_PAGE[format].libelle} ?\n\n${perdus} bloc(s) n'y tiennent pas et seront resserrés dans la page. Vous pourrez revenir au format précédent, mais leurs dimensions, elles, ne se rétabliront pas.`
-                )
+                !(await confirmer(
+                  `Passer en ${FORMATS_PAGE[format].libelle} ?\n\n${perdus} bloc(s) n'y tiennent pas et seront resserrés dans la page. Vous pourrez revenir au format précédent, mais leurs dimensions, elles, ne se rétabliront pas.`,
+                  { libelle: "Changer de format", danger: false }
+                ))
               ) {
                 return;
               }

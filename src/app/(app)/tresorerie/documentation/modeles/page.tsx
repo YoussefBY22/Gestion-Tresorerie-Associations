@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, LayoutTemplate, Palette, Plus } from "lucide-react";
+import { LayoutTemplate, Palette, Plus } from "lucide-react";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
 import { connectDb } from "@/lib/db";
@@ -16,12 +16,14 @@ import {
   MODELES_TRESORERIE,
   modelesParCategorie,
 } from "@/modules/tresorerie/services/modeles-tresorerie";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import {
   EditeurCharte,
   type CharteVue,
 } from "@/modules/tresorerie/components/editeur-charte";
 import { PageHeader } from "@/components/ui/page-header";
+import { Onglets, ONGLETS_RAPPORTS } from "@/components/ui/onglets";
+import { CATALOGUE_DOCUMENTS } from "@/modules/documents/catalogue";
+import { Aide } from "@/components/ui/aide";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,25 +97,18 @@ export default async function ModelesDocumentsPage() {
   const orphelins = MODELES_TRESORERIE.filter((m) => !habilles.has(m.code));
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Modèles de documents"
-        description="Couleurs, logo, bandeaux et mentions des pièces émises par la trésorerie. L'aperçu est un vrai PDF : ce que vous validez ici est ce que vos documents auront."
-        actions={
-          <Link href="/tresorerie/documentation">
-            <Button size="sm">
-              <ArrowLeft size={14} /> Documentation
-            </Button>
-          </Link>
-        }
+        aide="L'aperçu est le PDF réel : ce que vous voyez est ce qui sera émis."
       />
-      <NavTresorerie actif="/tresorerie/documentation" />
+      <Onglets onglets={ONGLETS_RAPPORTS} />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatCard
               label="Modèles définis"
               value={chartes.length}
@@ -146,20 +141,15 @@ export default async function ModelesDocumentsPage() {
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
                 <LayoutTemplate size={18} /> Mises en page ({canevas.length})
+                <Aide texte="Pour les pièces dont la forme est imposée : reçus, factures, devis, bons de commande. Chaque bloc se pose à la souris, et les champs entre accolades se remplissent à l'émission." />
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Pour les pièces dont la forme est imposée — reçus, factures,
-                devis, bons de commande. Chaque bloc se pose à la souris, et
-                les champs entre accolades se remplissent à l&apos;émission.
-              </p>
-
               {canevas.length === 0 ? (
                 <EmptyState
                   icon={<LayoutTemplate size={28} />}
                   title="Aucune mise en page"
-                  description="Créez-en une : elle démarre sur le modèle du classeur de la JE, que vous retouchez ensuite à la souris."
+                  description="Créez-en une : elle démarre sur un modèle livré, que vous retouchez ensuite à la souris."
                 />
               ) : (
                 canevas.map((modele) => (
@@ -174,7 +164,7 @@ export default async function ModelesDocumentsPage() {
                         {modele.blocs} bloc(s) ·{" "}
                         {modele.modeles.length
                           ? `${modele.modeles.length} famille(s) rendue(s)`
-                          : "aucune famille — ce modèle ne sert encore à rien"}
+                          : "aucune famille associée"}
                       </span>
                     </span>
                     <span className="text-xs text-primary">Ouvrir l&apos;éditeur →</span>
@@ -186,7 +176,7 @@ export default async function ModelesDocumentsPage() {
                 <div className="space-y-4 border-t border-border pt-3">
                   {/*
                     Deux façons de démarrer un modèle : partir d'une mise en
-                    page livrée, ou reprendre un classeur que la JE possède
+                    page livrée, ou reprendre un classeur que la structure possède
                     déjà. La seconde évite de recopier à la main ce qu'un
                     fichier décrit déjà au millimètre.
                   */}
@@ -197,7 +187,7 @@ export default async function ModelesDocumentsPage() {
               {peutEcrire ? (
                 <form
                   action={creerModeleCanevas}
-                  className="grid gap-2 border-t border-border pt-3 sm:grid-cols-[1fr_1fr_auto]"
+                  className="grid grid-cols-1 gap-2 border-t border-border pt-3 sm:grid-cols-[1fr_1fr_auto]"
                 >
                   <Input
                     name="nom"
@@ -209,11 +199,11 @@ export default async function ModelesDocumentsPage() {
                     name="depuis"
                     defaultValue="RECU_COTISATION"
                     aria-label="Mise en page de départ"
-                    className="h-10 rounded-md border border-border bg-card px-2 text-sm"
+                    className="h-10 w-full min-w-0 rounded-md border border-border bg-card px-2 text-sm"
                   >
                     {Object.keys(CANEVAS_LIVRES).map((code) => (
                       <option key={code} value={code}>
-                        Partir du modèle « {code} »
+                        Partir de : {CATALOGUE_DOCUMENTS.find((m) => m.code === code)?.libelle ?? code}
                       </option>
                     ))}
                   </select>
@@ -229,14 +219,10 @@ export default async function ModelesDocumentsPage() {
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
                 <Palette size={18} /> Chartes des documents en flux ({chartes.length})
+                <Aide texte="Pour les documents dont la mise en page se déduit du contenu : rapports, procès-verbaux, attestations. On y règle les couleurs, le logo et les mentions, pas la place des blocs." />
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Pour les documents dont la mise en page se déduit du contenu —
-                rapports, procès-verbaux, attestations. On y règle les
-                couleurs, le logo et les mentions, pas la place des blocs.
-              </p>
               {chartes.length === 0 ? (
                 <EmptyState
                   icon={<Palette size={28} />}
@@ -273,7 +259,7 @@ export default async function ModelesDocumentsPage() {
               <CardContent>
                 <form
                   action={creerCharte}
-                  className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto]"
                 >
                   <Input
                     name="nom"
@@ -323,14 +309,11 @@ export default async function ModelesDocumentsPage() {
                     <input type="hidden" name="parDefaut" value="on" />
                   ) : null}
 
-                  <p className="text-xs text-muted-foreground sm:col-span-3">
-                    Le modèle démarre sur la charte livrée avec l&apos;application.
-                    Ouvrez-le ensuite pour poser vos couleurs, votre logo et
-                    choisir les familles qu&apos;il habille.
-                    {!avecDefaut
-                      ? " Le premier modèle créé devient le modèle par défaut."
-                      : ""}
-                  </p>
+                  {!avecDefaut ? (
+                    <p className="text-xs text-muted-foreground sm:col-span-3">
+                      Le premier modèle créé devient le modèle par défaut
+                    </p>
+                  ) : null}
                 </form>
               </CardContent>
             </Card>

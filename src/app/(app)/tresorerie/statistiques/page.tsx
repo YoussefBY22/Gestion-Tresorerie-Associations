@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Gauge, PiggyBank, TrendingUp, Wallet } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Gauge, PiggyBank, TrendingUp, Wallet } from "lucide-react";
 import type { Types } from "mongoose";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
@@ -33,7 +33,6 @@ import {
   fondsDeRoulementCible,
   statutQuota,
 } from "@/modules/tresorerie/services/strategie-financiere";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,7 +40,10 @@ import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
 import { EmptyState } from "@/components/ui/empty-state";
-import { BarresHorizontales, Sparkline } from "@/components/ui/graphiques";
+import { Repartition } from "@/components/ui/graphiques";
+import { CourbeSolde } from "@/modules/tresorerie/components/graphiques-tresorerie";
+import { Aide } from "@/components/ui/aide";
+import { dt, dtArrondi } from "@/lib/montants";
 
 export const dynamic = "force-dynamic";
 
@@ -49,12 +51,13 @@ function moisDe(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** Toujours trois décimales : le même formateur que le reste de l'application. */
 function formaterDT(n: number): string {
-  return `${n.toLocaleString("fr-FR", { maximumFractionDigits: 3 })} DT`;
+  return dt(n);
 }
 
 function formaterTaux(t: number | null): string {
-  return t === null ? "—" : `${Math.round(t * 1000) / 10} %`;
+  return t === null ? "—" : `${String(Math.round(t * 1000) / 10).replace(".", ",")} %`;
 }
 
 export default async function StatistiquesTresoreriePage() {
@@ -131,29 +134,32 @@ export default async function StatistiquesTresoreriePage() {
 
   if (erreurDb) {
     return (
-      <div className="mx-auto max-w-6xl">
+      <div>
         <AlerteDb erreur={erreurDb} />
       </div>
     );
   }
   if (!mandat) {
     return (
-      <div className="mx-auto max-w-6xl">
+      <div>
         <PageHeader title="Statistiques" />
-        <NavTresorerie actif="/tresorerie/statistiques" />
         <EmptyState icon={<Gauge size={28} />} title="Aucun mandat actif" />
       </div>
     );
   }
   if (!budget) {
     return (
-      <div className="mx-auto max-w-6xl">
+      <div>
         <PageHeader title="Statistiques" />
-        <NavTresorerie actif="/tresorerie/statistiques" />
         <EmptyState
           icon={<Gauge size={28} />}
-          title="Aucun budget prévisionnel"
-          description="Les statistiques comparent le réel au budget : créez d'abord le budget prévisionnel du mandat."
+          title="Aucun budget pour cet exercice"
+          description="Les statistiques se calculent à partir du budget."
+          action={
+            <Link href="/tresorerie/budget">
+              <Button size="sm">Préparer le budget</Button>
+            </Link>
+          }
         />
       </div>
     );
@@ -214,19 +220,19 @@ export default async function StatistiquesTresoreriePage() {
 
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title="Statistiques"
-        description={`${mandat.annee} — indicateurs calculés à partir du journal des flux et du budget prévisionnel. Rien n'est saisi ici.`}
+        meta={`Exercice ${mandat.annee}`}
+        aide="Calculées depuis le journal des opérations et le budget. Rien ne se saisit ici."
       />
-      <NavTresorerie actif="/tresorerie/statistiques" />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Solde actuel" value={formaterDT(ind.soldeCloture)} icon={<Wallet size={20} />} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Solde actuel" value={formaterDT(ind.soldeCloture)} icon={<Wallet size={18} />} principale />
         <StatCard
           label="Valeur ajoutée de l'exercice"
           value={formaterDT(ind.valeurAjoutee)}
-          className={ind.valeurAjoutee < 0 ? "border-danger" : "border-success"}
+          alerte={ind.valeurAjoutee < 0}
         />
         <StatCard label="Taux de réalisation recettes" value={formaterTaux(ind.tauxRealisationRecettes)} />
         <StatCard
@@ -237,31 +243,43 @@ export default async function StatistiquesTresoreriePage() {
               ? "Proche du seuil critique de 100 %"
               : undefined
           }
-          className={ind.tauxDeCharges !== null && ind.tauxDeCharges >= 0.85 ? "border-warning" : ""}
+          alerte={ind.tauxDeCharges !== null && ind.tauxDeCharges >= 0.85}
         />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Évolution du solde de trésorerie</CardTitle>
           </CardHeader>
           <CardContent>
-            <Sparkline points={soldeReelCumule} largeur={480} hauteur={80} />
+            {/* Même courbe que la vue d'ensemble : largeur suivie, valeur au survol. */}
+            <CourbeSolde
+              points={periodesMandat
+                .map((p, i) => ({ date: `${p.cle}-28`, solde: soldeReelCumule[i], cle: p.cle }))
+                // Les mois à venir répétaient le dernier solde : une ligne plate
+                // qui faisait croire à une stabilité qu'aucune donnée n'établit.
+                .filter((p) => p.cle <= new Date().toISOString().slice(0, 7))
+                .map(({ date, solde }) => ({ date, solde }))}
+              hauteur={180}
+            />
             <p className="mt-2 text-xs text-muted-foreground">
-              Point bas : {formaterDT(ind.soldeMinimum)} · {ind.periodesDeficitaires} période(s)
-              déficitaire(s) sur {periodesMandat.length}
+              Point bas {formaterDT(ind.soldeMinimum)} · {ind.periodesDeficitaires} mois
+              déficitaire{ind.periodesDeficitaires > 1 ? "s" : ""} sur {periodesMandat.length}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Quota Norme JE et fonds de roulement</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Objectifs et fonds de roulement
+              <Aide texte="Chiffre d'affaires encaissé face à l'objectif fixé dans la Stratégie financière, et réserve de trésorerie face aux charges fixes." />
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <div className="flex items-center justify-between">
-              <span>Chiffre d&apos;affaires réel</span>
+              <span>Chiffre d&apos;affaires encaissé</span>
               <Badge variant={quota.atteint ? "success" : "warning"}>
                 {formaterDT(quota.caReel)} / {formaterDT(quota.quota)}
               </Badge>
@@ -273,7 +291,7 @@ export default async function StatistiquesTresoreriePage() {
             <div className="flex items-center justify-between">
               <span>Couverture du fonds de roulement</span>
               <Badge variant={couverture !== null && couverture >= 1 ? "success" : "warning"}>
-                {couverture === null ? "—" : `${Math.round(couverture * 100) / 100}×`}
+                {couverture === null ? "—" : `${String(Math.round(couverture * 100) / 100).replace(".", ",")}×`}
               </Badge>
             </div>
             {/* Le réglage de la marge de sécurité vit avec les objectifs,
@@ -282,61 +300,65 @@ export default async function StatistiquesTresoreriePage() {
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Répartition des recettes réelles</CardTitle>
+            <CardTitle>D&apos;où vient l&apos;argent</CardTitle>
+            <p className="text-xs text-muted-foreground">Recettes encaissées, par catégorie</p>
           </CardHeader>
           <CardContent>
-            <BarresHorizontales
+            <Repartition
               donnees={repartitionRecettes.map((r) => ({ label: r.categorie, valeur: r.montant }))}
               couleur="var(--success)"
+              format={dtArrondi}
             />
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Répartition des dépenses réelles</CardTitle>
+            <CardTitle>Où va l&apos;argent</CardTitle>
+            <p className="text-xs text-muted-foreground">Dépenses payées, par catégorie</p>
           </CardHeader>
           <CardContent>
-            <BarresHorizontales
+            <Repartition
               donnees={repartitionDepenses.map((d) => ({ label: d.categorie, valeur: d.montant }))}
               couleur="var(--danger)"
+              format={dtArrondi}
             />
           </CardContent>
         </Card>
       </div>
 
       {forts.length > 0 || faibles.length > 0 ? (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          {forts.length > 0 ? (
-            <Card className="border-success">
-              <CardHeader>
-                <CardTitle>Points forts</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="list-disc space-y-1 pl-4 text-sm">
-                  {forts.map((f) => (
-                    <li key={f.texte}>{f.texte}</li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          ) : null}
-          {faibles.length > 0 ? (
-            <Card className="border-warning">
-              <CardHeader>
-                <CardTitle>Points de vigilance</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="list-disc space-y-1 pl-4 text-sm">
-                  {faibles.map((f) => (
-                    <li key={f.texte}>{f.texte}</li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          ) : null}
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {[
+            { titre: "Points forts", items: forts, Icone: CheckCircle2, classe: "text-success", fond: "bg-success/10" },
+            { titre: "Points de vigilance", items: faibles, Icone: AlertTriangle, classe: "text-warning", fond: "bg-warning/10" },
+          ]
+            .filter((b) => b.items.length > 0)
+            .map(({ titre, items, Icone, classe, fond }) => (
+              <Card key={titre}>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <span className={`flex h-7 w-7 items-center justify-center rounded-full ${fond} ${classe}`}>
+                      <Icone size={15} aria-hidden />
+                    </span>
+                    {titre}
+                    <span className="text-sm font-normal text-muted-foreground">{items.length}</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ul className="divide-y divide-border">
+                    {items.map((p) => (
+                      <li key={p.texte} className="flex items-start gap-2.5 py-2.5 text-sm first:pt-0 last:pb-0">
+                        <Icone size={14} aria-hidden className={`mt-0.5 shrink-0 ${classe}`} />
+                        <span>{p.texte}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            ))}
         </div>
       ) : null}
 
@@ -349,13 +371,13 @@ export default async function StatistiquesTresoreriePage() {
       */}
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Link href="/tresorerie/documentation">
-          <Button size="sm">Documentation financière</Button>
+          <Button size="sm" variant="outline">Rapports</Button>
         </Link>
         <Link href="/tresorerie/documentation/strategie">
           <Button size="sm" variant="outline">Stratégie financière</Button>
         </Link>
         <Link href="/tresorerie/documentation/mandats">
-          <Button size="sm" variant="outline">Comparaison des mandats</Button>
+          <Button size="sm" variant="outline">Comparaison des exercices</Button>
         </Link>
       </div>
 

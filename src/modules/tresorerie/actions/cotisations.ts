@@ -15,6 +15,7 @@ import { FluxTresorerieModel } from "@/modules/tresorerie/models";
 import { emettreDocument } from "@/modules/documents/services/emission";
 import { construireRecuCotisation } from "@/modules/documents/services/gabarits/recu-cotisation";
 import { envoyerCotisationALaCorbeille } from "@/modules/tresorerie/services/suppression-cotisation";
+import { dt } from "@/lib/montants";
 
 /**
  * Encaissement d'une cotisation saisie au journal des flux.
@@ -141,7 +142,7 @@ export async function encaisserCotisationDepuisFlux(formData: FormData) {
     action: "tresorerie.cotisation.encaisser",
     entite: "Cotisation",
     entiteId: String(cotisation._id),
-    details: `${nomComplet} — ${flux.montant} DT — ${reference}`,
+    details: `${nomComplet} — ${dt(flux.montant)} — ${reference}`,
   });
 
   revalidatePath("/tresorerie/recus");
@@ -198,7 +199,7 @@ export async function modifierCotisation(formData: FormData) {
   const cotisation = await CotisationModel.findById(donnees.cotisationId);
   if (!cotisation) throw new Error("Cotisation introuvable.");
 
-  const avant = `${cotisation.montant} DT${cotisation.payee ? " payée" : " en attente"}`;
+  const avant = `${dt(cotisation.montant)}${cotisation.payee ? " payée" : " en attente"}`;
   cotisation.montant = donnees.montant;
   cotisation.payee = donnees.payee;
   // Une cotisation qui n'est plus payée n'a plus de date de paiement : la
@@ -222,7 +223,7 @@ export async function modifierCotisation(formData: FormData) {
     action: "tresorerie.cotisation.modifier",
     entite: "Cotisation",
     entiteId: donnees.cotisationId,
-    details: `${donnees.nom} : ${avant} → ${donnees.montant} DT${donnees.payee ? " payée" : " en attente"}`,
+    details: `${donnees.nom} : ${avant} → ${dt(donnees.montant)}${donnees.payee ? " payée" : " en attente"}`,
   });
 
   revalidatePath("/tresorerie/registres/cotisations");

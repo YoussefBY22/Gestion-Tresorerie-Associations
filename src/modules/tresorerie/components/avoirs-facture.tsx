@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { ExternalLink, FileMinus2 } from "lucide-react";
 import { emettreAvoir } from "@/modules/tresorerie/actions/avoirs";
 import { Button } from "@/components/ui/button";
+import { dt } from "@/lib/montants";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -33,10 +34,6 @@ export type FacturePourAvoir = {
     documentId: string | null;
   }[];
 };
-
-function dt(montant: number): string {
-  return `${montant.toFixed(3).replace(".", ",")} DT`;
-}
 
 export function AvoirsFacture({
   facture: f,

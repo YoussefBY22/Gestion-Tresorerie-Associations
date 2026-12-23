@@ -210,7 +210,7 @@ export async function supprimerFamilleRecu(formData: FormData) {
     module: "tresorerie",
     type: "FAMILLE_RECU",
     titre: ligne.libelle,
-    description: `Série ${ligne.code} · famille ${duCatalogue ? "du catalogue" : "de la JE"}`,
+    description: `Série ${ligne.code} · famille ${duCatalogue ? "du catalogue" : "ajoutée"}`,
     donnees: instantane,
     session,
   });

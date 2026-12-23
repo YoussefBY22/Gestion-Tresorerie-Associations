@@ -45,6 +45,9 @@ const FluxTresorerieSchema = new Schema(
     compte: { type: String, enum: COMPTES, default: "BANQUE", index: true },
     categorie: { type: String, required: true, trim: true }, // ligne budgétaire
     justificatifRef: { type: String, trim: true },
+    /** Pièce scannée ou déposée à la saisie (PDF rangé en base). */
+    pieceFichierId: { type: Schema.Types.ObjectId },
+    pieceNom: { type: String, trim: true },
     facture: { type: Schema.Types.ObjectId, ref: "Facture" },
     notes: { type: String, trim: true },
   },

@@ -32,6 +32,18 @@ const UtilisateurSchema = new Schema(
     nom: { type: String, required: true, trim: true },
     /** Jamais renvoyé par défaut : il faut le demander explicitement. */
     motDePasseHash: { type: String, select: false },
+    motDePasseModifieLe: { type: Date },
+    /**
+     * Codes de secours, à usage unique, pour retrouver l'accès sans e-mail
+     * ni service extérieur. Seule leur empreinte bcrypt est gardée : un code
+     * se montre une fois, à sa génération, puis ne se relit plus.
+     */
+    codesSecours: {
+      type: [{ hash: { type: String, required: true }, utiliseLe: { type: Date } }],
+      select: false,
+      default: [],
+    },
+    codesSecoursGeneresLe: { type: Date },
     /*
      * Pas de contrainte d'énumération au niveau du schéma : elle ferait
      * inférer à Mongoose un type littéral, et toute affectation depuis une

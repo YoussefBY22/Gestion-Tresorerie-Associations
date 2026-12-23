@@ -68,12 +68,12 @@ export const OBJECTIFS_OBLIGATOIRES: {
   cible: string;
 }[] = [
   {
-    libelle: "0 dette en fin de mandat",
+    libelle: "Aucune dette en fin d'exercice",
     kpiAssocie: "Dettes fournisseurs en cours",
     cible: "0 DT",
   },
   {
-    libelle: "Chiffre d'affaires signé supérieur au quota Norme JE",
+    libelle: "Chiffre d'affaires signé supérieur à l'objectif",
     kpiAssocie: "CA signé TTC / 12 mois",
     cible: "4 760 DT TTC",
   },

@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Types } from "mongoose";
-import { ArrowLeft, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
 import { connectDb } from "@/lib/db";
@@ -34,21 +33,24 @@ import {
   ObjectifsFinanciers,
   type ObjectifVue,
 } from "@/modules/tresorerie/components/objectifs-financiers";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
+import { Onglets, ONGLETS_RAPPORTS } from "@/components/ui/onglets";
+import { Aide } from "@/components/ui/aide";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
+import { dt } from "@/lib/montants";
 
 export const dynamic = "force-dynamic";
 
 const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 
+/** Toujours trois décimales : le même formateur que le reste de l'application. */
 function formaterDT(n: number): string {
-  return `${n.toLocaleString("fr-FR", { maximumFractionDigits: 3 })} DT`;
+  return dt(n);
 }
 
 export default async function StrategieFinancierePage() {
@@ -122,6 +124,7 @@ export default async function StrategieFinancierePage() {
           kpiAssocie: o.kpiAssocie ?? "",
           cible: o.cible ?? "",
           echeance: o.echeance ? df.format(new Date(o.echeance)) : "",
+          echeanceISO: o.echeance ? new Date(o.echeance).toISOString().slice(0, 10) : "",
           statut: o.statut as StatutObjectifFinancier,
           verrouille: Boolean(o.verrouille),
           validation,
@@ -144,33 +147,25 @@ export default async function StrategieFinancierePage() {
   const libres = objectifs.filter((o) => !(o.verrouille && o.enVigueur));
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
         title="Stratégie financière"
-        description={`${annee} — les objectifs que le mandat s'engage à tenir. Ceux de la Norme JE s'imposent ; les autres se posent, et se gravent si le Président l'accepte.`}
-        actions={
-          <Link href="/tresorerie/documentation">
-            <Button size="sm" variant="outline">
-              <ArrowLeft size={14} /> Documentation
-            </Button>
-          </Link>
-        }
+        meta={`Exercice ${annee}`}
+        aide="Les objectifs de l'exercice. Une fois validés, ils ne se modifient plus."
       />
-      <NavTresorerie actif="/tresorerie/documentation" />
+      <Onglets onglets={ONGLETS_RAPPORTS} />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : !existe ? (
         <Card>
           <CardHeader>
-            <CardTitle>Créer la stratégie financière du mandat</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Créer la stratégie de l&apos;exercice
+              <Aide texte="Elle démarre avec deux objectifs : zéro dette en fin d'exercice, et un chiffre d'affaires signé au-dessus de l'objectif fixé." />
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Elle naît avec les deux objectifs imposés par la Norme JE : zéro
-              dette en fin de mandat, et un chiffre d&apos;affaires signé
-              au-dessus du quota.
-            </p>
             {peutEcrire ? (
               <form action={creerStrategieFinanciere} className="flex items-end gap-2">
                 <label className="text-sm">
@@ -192,12 +187,12 @@ export default async function StrategieFinancierePage() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatCard
-              label="Quota Norme JE"
-              value={`${formaterDT(quota.caReel)} / ${formaterDT(quota.quota)}`}
-              hint={quota.atteint ? "Atteint" : `Reste ${formaterDT(-quota.ecart)}`}
-              className={quota.atteint ? "border-success" : "border-warning"}
+              label="Objectif de chiffre d'affaires"
+              value={formaterDT(quota.caReel)}
+              hint={`Objectif ${formaterDT(quota.quota)} · ${quota.atteint ? "atteint" : `reste ${formaterDT(-quota.ecart)}`}`}
+              alerte={!quota.atteint}
             />
             <StatCard
               label={`Fonds de roulement cible (${nombreMois} mois)`}

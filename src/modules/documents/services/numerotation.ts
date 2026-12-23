@@ -17,10 +17,16 @@
 
 export class ReferenceInvalide extends Error {}
 
-/** « 2025-2026 » → « 2526 ». Tolère déjà-court (« 2526 ») et « 25-26 ». */
+/**
+ * « 2025-2026 » → « 2526 ». Tolère déjà-court (« 2526 ») et « 25-26 ».
+ *
+ * Les deux années se cherchent n'importe où dans le nom : un exercice
+ * intitulé « 2026-2027 (démo) » ou « Exercice 2026-2027 » bloquait sinon la
+ * numérotation de toutes ses pièces — reçus, bons de commande, factures.
+ */
 export function mandatCourt(annee: string): string {
   const propre = annee.trim();
-  const long = propre.match(/^(\d{2})(\d{2})\s*-\s*(\d{2})(\d{2})$/);
+  const long = propre.match(/(?:^|\D)(\d{2})(\d{2})\s*-\s*(\d{2})(\d{2})(?:\D|$)/);
   if (long) return `${long[2]}${long[4]}`;
   const court = propre.match(/^(\d{2})\s*-\s*(\d{2})$/);
   if (court) return `${court[1]}${court[2]}`;

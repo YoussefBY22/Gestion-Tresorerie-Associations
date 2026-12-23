@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Types } from "mongoose";
 import { z } from "zod";
+import { typeReel } from "@/lib/type-fichier";
 import { connectDb } from "@/lib/db";
 import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
@@ -172,11 +173,15 @@ export async function deposerImageModele(
   const modele = await ModeleDocumentModel.findById(modeleId);
   if (!modele) throw new Error("Modèle introuvable.");
 
-  const { fichierId } = await enregistrerFichier(
-    fichier.name,
-    new Uint8Array(await fichier.arrayBuffer()),
-    { usage: "image-modele", contentType: fichier.type }
-  );
+  const octets = new Uint8Array(await fichier.arrayBuffer());
+  const typeImage = typeReel(octets);
+  if (!typeImage || !typeImage.startsWith("image/")) {
+    throw new Error("Image refusée : formats acceptés PNG, JPEG ou WebP.");
+  }
+  const { fichierId } = await enregistrerFichier(fichier.name, octets, {
+    usage: "image-modele",
+    contentType: typeImage,
+  });
   modele.images.push({ fichierId, nom: fichier.name, type } as never);
   await modele.save();
 

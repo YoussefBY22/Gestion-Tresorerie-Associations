@@ -11,6 +11,7 @@ import {
   type ResultatImport,
 } from "@/modules/tresorerie/actions/import-modele";
 import { Button } from "@/components/ui/button";
+import { Aide } from "@/components/ui/aide";
 import { Input } from "@/components/ui/input";
 
 /**
@@ -74,18 +75,12 @@ export function ImportClasseur() {
 
   return (
     <form ref={formulaire} className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        Déposez un <span className="font-mono">.xlsx</span>, un{" "}
-        <span className="font-mono">.pptx</span> ou un{" "}
-        <span className="font-mono">.docx</span> : l&apos;application en lit la mise en
-        page et en fait un modèle que vous retouchez ensuite à la souris. Un
-        classeur et une diapositive donnent des blocs posés au millimètre ; un
-        document Word, qui n&apos;a pas de coordonnées, donne un bloc de texte
-        au fil. Depuis Google : «&nbsp;Fichier → Télécharger&nbsp;» puis le
-        format Microsoft correspondant.
+      <p className="flex items-center gap-1.5 text-[13px] font-medium">
+        Importer un fichier Excel, PowerPoint ou Word
+        <Aide texte="L'application lit la mise en page et en fait un modèle que vous retouchez ensuite à la souris. Un classeur ou une diapositive donnent des blocs posés au millimètre ; un document Word donne un bloc de texte au fil. Depuis Google : Fichier, Télécharger, puis le format Microsoft." />
       </p>
 
-      <div className="grid gap-2 sm:grid-cols-[1fr_1fr]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr]">
         <label className="block text-xs text-muted-foreground">
           Fichier
           <input
@@ -110,7 +105,7 @@ export function ImportClasseur() {
       </div>
 
       {parties ? (
-        <div className="grid gap-2 sm:grid-cols-[1fr_120px_auto]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_120px_auto]">
           <label className="block text-xs text-muted-foreground">
             {format === "pptx"
               ? "Diapositive à importer"

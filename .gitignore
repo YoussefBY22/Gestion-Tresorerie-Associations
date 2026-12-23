@@ -49,3 +49,6 @@ next-env.d.ts
 !/README.md
 .claude/
 CLAUDE.md
+
+# Lecture de documents : copiés par `npm install` (scripts/preparer-ocr.mjs)
+/public/ocr

@@ -10,6 +10,7 @@ import {
   ETATS_BIEN,
   MOTIFS_MOUVEMENT,
   LIBELLES_MOTIF,
+  LIBELLES_ETAT_BIEN,
   type BienInventaire,
 } from "@/modules/tresorerie/models";
 import {
@@ -25,25 +26,25 @@ import {
   enregistrerMouvement,
 } from "@/modules/tresorerie/actions/inventaire";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
-import { EmptyState } from "@/components/ui/empty-state";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
+import { BoutonPanneau } from "@/components/ui/bouton-panneau";
+import { Champ, Liste } from "@/components/ui/champ";
+import { dt } from "@/lib/montants";
+import {
+  TableauBiens,
+  TableauMouvements,
+  type LigneBien,
+  type LigneMouvement,
+} from "@/modules/tresorerie/components/tableaux-inventaire";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Inventaire physique" };
+export const metadata = { title: "Inventaire" };
 
 const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
-const nf = new Intl.NumberFormat("fr-FR", {
-  style: "currency",
-  currency: "TND",
-  maximumFractionDigits: 3,
-});
 
 export default async function InventairePage() {
   const session = await auth();
@@ -63,342 +64,170 @@ export default async function InventairePage() {
   }
 
   const synthese = synthetiserInventaire(biens);
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+
+  // Lignes déjà calculées pour les tableaux (composants client).
+  const lignesBiens: LigneBien[] = biens.map((b) => ({
+    id: String(b._id),
+    reference: b.reference,
+    designation: b.designation,
+    categorie: b.categorie,
+    categorieLibelle:
+      LIBELLES_CATEGORIE_BIEN[b.categorie as keyof typeof LIBELLES_CATEGORIE_BIEN] ?? b.categorie,
+    etatLibelle: LIBELLES_ETAT_BIEN[b.etat as keyof typeof LIBELLES_ETAT_BIEN] ?? "",
+    localisation: b.localisation ?? "",
+    acquisition: df.format(new Date(b.dateAcquisition)),
+    acquisitionISO: new Date(b.dateAcquisition).toISOString().slice(0, 10),
+    stock: stockCourant(b),
+    valeurUnitaire: b.valeurUnitaire ?? 0,
+    duree: b.dureeAmortissementAnnees ?? null,
+    taux: tauxAmortissement(b.dureeAmortissementAnnees),
+    amortiCumule: amortissementCumule(b),
+    totalementAmorti: estTotalementAmorti(b),
+    vnc: valeurNetteComptable(b),
+  }));
+
+  const lignesMouvements: LigneMouvement[] = biens.flatMap((b) =>
+    (b.mouvements ?? []).map((m, i) => ({
+      cle: `${String(b._id)}-${i}`,
+      date: df.format(new Date(m.date)),
+      dateISO: new Date(m.date).toISOString(),
+      bien: b.reference,
+      designation: b.designation,
+      motif: m.motif,
+      motifLibelle: LIBELLES_MOTIF[m.motif as keyof typeof LIBELLES_MOTIF] ?? m.motif,
+      reference: m.reference ?? "",
+      quantite: m.quantite,
+      beneficiaire: m.beneficiaire ?? "",
+    }))
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inventaire physique"
-        description="Suivi patrimonial, amortissement linéaire et fiches de prélèvement — recommandation §7.2 de l'audit financier final 2025-2026."
+        title="Inventaire"
+        aide="Biens de l'association, amortissement linéaire et fiches de sortie. Le stock se déduit des mouvements."
+        actions={
+          peutEcrire ? (
+            <>
+              {biens.length > 0 ? (
+                <BoutonPanneau libelle="Fiche de sortie" titre="Fiche de prélèvement" variante="outline" ancre="sortie">
+                  <MouvementForm biens={biens} />
+                </BoutonPanneau>
+              ) : null}
+              <BoutonPanneau libelle="Nouveau bien" ancre="nouveau">
+                <form action={creerBien} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Champ libelle="Référence">
+                      <Input name="reference" required className="font-mono" />
+                    </Champ>
+                    <Champ libelle="Catégorie">
+                      <Liste name="categorie" defaultValue="AUTRE">
+                        {CATEGORIES_BIEN.map((c) => (
+                          <option key={c} value={c}>
+                            {LIBELLES_CATEGORIE_BIEN[c]}
+                          </option>
+                        ))}
+                      </Liste>
+                    </Champ>
+                  </div>
+                  <Champ libelle="Désignation">
+                    <Input name="designation" required />
+                  </Champ>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Champ libelle="Quantité">
+                      <Input name="quantiteInitiale" type="number" min={0} required defaultValue={1} className="tabular-nums" />
+                    </Champ>
+                    <Champ libelle="Valeur unitaire (DT)">
+                      <Input name="valeurUnitaire" type="number" min={0} step="0.001" required className="tabular-nums" />
+                    </Champ>
+                    <Champ libelle="Acquis le">
+                      <Input name="dateAcquisition" type="date" required defaultValue={aujourdhui} />
+                    </Champ>
+                    <Champ libelle="État">
+                      <Liste name="etat" defaultValue="BON">
+                        {ETATS_BIEN.map((e) => (
+                          <option key={e} value={e}>
+                            {LIBELLES_ETAT_BIEN[e]}
+                          </option>
+                        ))}
+                      </Liste>
+                    </Champ>
+                  </div>
+                  <Champ
+                    libelle="Durée d'amortissement (années)"
+                    aide="0 pour un consommable ou un goodies. Le taux annuel se calcule : 100 / durée."
+                  >
+                    <Input name="dureeAmortissementAnnees" type="number" min={0} max={50} defaultValue={0} className="tabular-nums" />
+                  </Champ>
+                  <Champ libelle="Localisation" facultatif>
+                    <Input name="localisation" />
+                  </Champ>
+                  <Button type="submit" className="w-full">
+                    Ajouter à l&apos;inventaire
+                  </Button>
+                </form>
+              </BoutonPanneau>
+            </>
+          ) : null
+        }
       />
-      <NavTresorerie actif="/tresorerie/inventaire" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
-              label="Références"
-              value={synthese.nbBiens}
-              hint={`${synthese.nbReferencesEnRupture} en rupture de stock`}
-              icon={<Boxes size={18} />}
+              label="Valeur nette comptable"
+              value={dt(synthese.valeurNetteTotale)}
+              hint={`${dt(synthese.amortissementCumuleTotal)} amortis`}
+              icon={<TrendingDown size={18} />}
+              principale
             />
             <StatCard
               label="Valeur brute"
-              value={nf.format(synthese.valeurBruteTotale)}
-              hint="Prix d'acquisition du stock détenu"
+              value={dt(synthese.valeurBruteTotale)}
+              hint="Prix d'acquisition du stock"
               icon={<Coins size={18} />}
             />
             <StatCard
-              label="Valeur nette comptable"
-              value={nf.format(synthese.valeurNetteTotale)}
-              hint={`${nf.format(synthese.amortissementCumuleTotal)} amortis`}
-              icon={<TrendingDown size={18} />}
+              label="Références"
+              value={synthese.nbBiens}
+              hint={`${synthese.nbReferencesEnRupture} en rupture`}
+              icon={<Boxes size={18} />}
             />
             <StatCard
               label="Durées manquantes"
               value={synthese.nbSansDuree}
-              hint={`${synthese.nbTotalementAmortis} bien(s) totalement amorti(s)`}
+              hint={`${synthese.nbTotalementAmortis} totalement amorti${synthese.nbTotalementAmortis > 1 ? "s" : ""}`}
               icon={<AlertTriangle size={18} />}
+              alerte={synthese.nbSansDuree > 0}
             />
           </div>
 
           {synthese.nbSansDuree > 0 ? (
-            <div className="rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">
-              <p className="font-medium text-warning">
-                {synthese.nbSansDuree} bien(s) sans durée d&apos;amortissement
-              </p>
-              <p className="mt-1 text-muted-foreground">
-                L&apos;audit financier demande des durées « cohérentes avec la
-                nature et la durée réelle d&apos;utilisation des biens ».
-                Renseignez une durée pour tout bien durable ; laissez 0
-                uniquement pour les consommables et goodies.
-              </p>
-            </div>
+            <p
+              className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]"
+              title="L'audit demande des durées cohérentes avec la nature et la durée réelle d'utilisation des biens. Laissez 0 uniquement pour les consommables et goodies."
+            >
+              {synthese.nbSansDuree} bien{synthese.nbSansDuree > 1 ? "s" : ""} sans durée d&apos;amortissement
+            </p>
           ) : null}
 
-          <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
-            <Card>
-              <CardHeader>
-                <CardTitle>Biens inventoriés</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  Le taux d&apos;amortissement est <strong>calculé</strong> à
-                  partir de la durée (100 / durée) : les deux notions ne peuvent
-                  plus être confondues.
-                </p>
-              </CardHeader>
-              <CardContent>
-                {biens.length === 0 ? (
-                  <EmptyState
-                    title="Inventaire vide"
-                    description="Enregistrez le premier bien pour démarrer le suivi patrimonial et sa valorisation."
-                  />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-border text-left text-muted-foreground">
-                          <th className="py-2 pr-3 font-medium">Référence</th>
-                          <th className="py-2 pr-3 font-medium">Désignation</th>
-                          <th className="py-2 pr-3 text-right font-medium">Stock</th>
-                          <th className="py-2 pr-3 text-right font-medium">
-                            Valeur unit.
-                          </th>
-                          <th className="py-2 pr-3 font-medium">Amortissement</th>
-                          <th className="py-2 text-right font-medium">VNC</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {biens.map((b) => {
-                          const stock = stockCourant(b);
-                          const taux = tauxAmortissement(b.dureeAmortissementAnnees);
-                          const amorti = estTotalementAmorti(b);
-                          return (
-                            <tr
-                              key={String(b._id)}
-                              className="border-b border-border/60 align-top"
-                            >
-                              <td className="py-2 pr-3">
-                                <span className="font-medium">{b.reference}</span>
-                                <span className="block text-xs text-muted-foreground">
-                                  {
-                                    LIBELLES_CATEGORIE_BIEN[
-                                      b.categorie as keyof typeof LIBELLES_CATEGORIE_BIEN
-                                    ]
-                                  }
-                                </span>
-                              </td>
-                              <td className="py-2 pr-3">
-                                {b.designation}
-                                <span className="block text-xs text-muted-foreground">
-                                  acquis le {df.format(new Date(b.dateAcquisition))}
-                                  {b.localisation ? ` · ${b.localisation}` : ""}
-                                </span>
-                              </td>
-                              <td className="py-2 pr-3 text-right">
-                                {stock <= 0 ? (
-                                  <Badge variant="muted">0</Badge>
-                                ) : (
-                                  stock
-                                )}
-                              </td>
-                              <td className="py-2 pr-3 text-right">
-                                {nf.format(b.valeurUnitaire ?? 0)}
-                              </td>
-                              <td className="py-2 pr-3 text-xs">
-                                {taux === null ? (
-                                  <span className="text-muted-foreground">
-                                    non amortissable
-                                  </span>
-                                ) : (
-                                  <>
-                                    <span>
-                                      {b.dureeAmortissementAnnees} an(s) → {taux} %/an
-                                    </span>
-                                    <span className="block text-muted-foreground">
-                                      cumulé {nf.format(amortissementCumule(b))}
-                                      {amorti ? " · totalement amorti" : ""}
-                                    </span>
-                                  </>
-                                )}
-                              </td>
-                              <td className="py-2 text-right font-medium">
-                                {nf.format(valeurNetteComptable(b))}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+          <TableauBiens
+            biens={lignesBiens}
+            categories={CATEGORIES_BIEN.map((c) => ({ valeur: c, libelle: LIBELLES_CATEGORIE_BIEN[c] }))}
+          />
 
-            <div className="space-y-6">
-              {peutEcrire ? (
-                <Card className="h-fit">
-                  <CardHeader>
-                    <CardTitle>Nouveau bien</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <form action={creerBien} className="space-y-3">
-                      <Input name="reference" required placeholder="Référence *" />
-                      <Input
-                        name="designation"
-                        required
-                        placeholder="Désignation *"
-                      />
-                      <label className="block text-sm">
-                        Catégorie
-                        <select
-                          name="categorie"
-                          defaultValue="AUTRE"
-                          className="mt-1 h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
-                        >
-                          {CATEGORIES_BIEN.map((c) => (
-                            <option key={c} value={c}>
-                              {LIBELLES_CATEGORIE_BIEN[c]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="block text-sm">
-                        État
-                        <select
-                          name="etat"
-                          defaultValue="BON"
-                          className="mt-1 h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
-                        >
-                          {ETATS_BIEN.map((e) => (
-                            <option key={e} value={e}>
-                              {e}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="block text-sm">
-                          Quantité *
-                          <Input
-                            name="quantiteInitiale"
-                            type="number"
-                            min={0}
-                            required
-                            defaultValue={1}
-                            className="mt-1"
-                          />
-                        </label>
-                        <label className="block text-sm">
-                          Valeur unit. *
-                          <Input
-                            name="valeurUnitaire"
-                            type="number"
-                            min={0}
-                            step="0.001"
-                            required
-                            className="mt-1"
-                          />
-                        </label>
-                      </div>
-                      <label className="block text-sm">
-                        Date d&apos;acquisition *
-                        <Input
-                          name="dateAcquisition"
-                          type="date"
-                          required
-                          className="mt-1"
-                        />
-                      </label>
-                      <label className="block text-sm">
-                        Durée d&apos;amortissement (années)
-                        <Input
-                          name="dureeAmortissementAnnees"
-                          type="number"
-                          min={0}
-                          max={50}
-                          defaultValue={0}
-                          className="mt-1"
-                        />
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          0 = non amortissable. Le taux annuel est calculé
-                          automatiquement.
-                        </span>
-                      </label>
-                      <Input name="localisation" placeholder="Localisation" />
-                      <Button type="submit" className="w-full">
-                        Ajouter à l&apos;inventaire
-                      </Button>
-                    </form>
-                  </CardContent>
-                </Card>
-              ) : null}
-
-              {peutEcrire && biens.length > 0 ? (
-                <Card className="h-fit">
-                  <CardHeader>
-                    <CardTitle>Fiche de prélèvement</CardTitle>
-                    <p className="text-sm text-muted-foreground">
-                      Chaque sortie est datée, motivée et nominative (§7.2). Le
-                      stock se déduit des mouvements — il ne se saisit jamais à
-                      la main.
-                    </p>
-                  </CardHeader>
-                  <CardContent>
-                    <MouvementForm biens={biens} />
-                  </CardContent>
-                </Card>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Derniers mouvements, tous biens confondus */}
-          {biens.some((b) => b.mouvements?.length) ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Derniers mouvements</CardTitle>
-              </CardHeader>
-              <CardContent className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-muted-foreground">
-                      <th className="py-2 pr-3 font-medium">Date</th>
-                      <th className="py-2 pr-3 font-medium">Bien</th>
-                      <th className="py-2 pr-3 font-medium">Motif</th>
-                      <th className="py-2 pr-3 text-right font-medium">Qté</th>
-                      <th className="py-2 font-medium">Bénéficiaire</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {biens
-                      .flatMap((b) =>
-                        (b.mouvements ?? []).map((m) => ({
-                          bien: b.reference,
-                          designation: b.designation,
-                          ...m,
-                        }))
-                      )
-                      .sort(
-                        (a, b) =>
-                          new Date(b.date).getTime() - new Date(a.date).getTime()
-                      )
-                      .slice(0, 20)
-                      .map((m, i) => (
-                        <tr key={i} className="border-b border-border/60">
-                          <td className="py-2 pr-3 text-muted-foreground">
-                            {df.format(new Date(m.date))}
-                          </td>
-                          <td className="py-2 pr-3">
-                            <span className="font-medium">{m.bien}</span>
-                            <span className="block text-xs text-muted-foreground">
-                              {m.designation}
-                            </span>
-                          </td>
-                          <td className="py-2 pr-3">
-                            {LIBELLES_MOTIF[m.motif as keyof typeof LIBELLES_MOTIF]}
-                            {m.reference ? (
-                              <span className="block text-xs text-muted-foreground">
-                                {m.reference}
-                              </span>
-                            ) : null}
-                          </td>
-                          <td
-                            className={`py-2 pr-3 text-right font-medium ${
-                              m.quantite < 0 ? "text-danger" : "text-success"
-                            }`}
-                          >
-                            {m.quantite > 0 ? "+" : ""}
-                            {m.quantite}
-                          </td>
-                          <td className="py-2 text-muted-foreground">
-                            {m.beneficiaire ?? "—"}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
+          {lignesMouvements.length > 0 ? (
+            <section className="space-y-3">
+              <h2 className="text-base font-semibold">Mouvements</h2>
+              <TableauMouvements
+                mouvements={lignesMouvements}
+                motifs={MOTIFS_MOUVEMENT.map((m) => ({ valeur: m, libelle: LIBELLES_MOTIF[m] }))}
+              />
+            </section>
           ) : null}
         </>
       )}
@@ -419,14 +248,14 @@ function MouvementForm({
         const id = String(formData.get("bienId"));
         await enregistrerMouvement(id, formData);
       }}
-      className="space-y-2"
+      className="space-y-4"
     >
-      <label className="block text-sm">
-        Bien concerné *
+      <label className="block space-y-1.5 text-[13px] font-medium">
+        Bien
         <select
           name="bienId"
           required
-          className="mt-1 h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
+          className="flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm font-normal"
         >
           {biens.map((b) => (
             <option key={String(b._id)} value={String(b._id)}>
@@ -436,13 +265,13 @@ function MouvementForm({
         </select>
       </label>
 
-      <label className="block text-sm">
-        Motif *
+      <label className="block space-y-1.5 text-[13px] font-medium">
+        Motif
         <select
           name="motif"
           required
           defaultValue="SORTIE_PROJET"
-          className="mt-1 h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
+          className="flex h-10 w-full rounded-md border border-border bg-card px-3 text-sm font-normal"
         >
           {MOTIFS_MOUVEMENT.map((m) => (
             <option key={m} value={m}>
@@ -452,18 +281,21 @@ function MouvementForm({
         </select>
       </label>
 
-      <label className="block text-sm">
-        Quantité *
-        <Input name="quantite" type="number" required defaultValue={1} className="mt-1" />
-        <span className="mt-1 block text-xs text-muted-foreground">
-          Le sens est déduit du motif (une sortie décrémente le stock).
-          Pour une régularisation, saisissez un nombre négatif si besoin.
-        </span>
-      </label>
-
-      <Input name="beneficiaire" placeholder="Bénéficiaire / preneur" />
-      <Input name="reference" placeholder="Projet ou événement lié" />
-      <Input name="commentaire" placeholder="Commentaire" />
+      <Champ
+        libelle="Quantité"
+        aide="Le sens se déduit du motif : une sortie décrémente le stock. Pour une régularisation, un nombre négatif est accepté."
+      >
+        <Input name="quantite" type="number" required defaultValue={1} className="tabular-nums" />
+      </Champ>
+      <Champ libelle="Bénéficiaire" facultatif>
+        <Input name="beneficiaire" />
+      </Champ>
+      <Champ libelle="Projet ou événement" facultatif>
+        <Input name="reference" />
+      </Champ>
+      <Champ libelle="Commentaire" facultatif>
+        <Input name="commentaire" />
+      </Champ>
       <Button type="submit" className="w-full">
         Enregistrer le mouvement
       </Button>

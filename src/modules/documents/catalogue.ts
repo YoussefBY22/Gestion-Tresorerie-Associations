@@ -42,7 +42,7 @@ export const CATALOGUE_DOCUMENTS: DefinitionModeleDocument[] = [
     code: "RECU_COTISATION",
     libelle: "Reçu de cotisation",
     description:
-      "Reçu remis à un membre, un sénior ou un alumni pour sa cotisation du mandat.",
+      "Reçu remis à un membre pour sa cotisation de l'exercice.",
     categorie: "RECU",
     module: "tresorerie",
     formatReference: "RC{seq:3}-COT-{mandat}",
@@ -73,7 +73,7 @@ export const CATALOGUE_DOCUMENTS: DefinitionModeleDocument[] = [
   {
     code: "RECU_JOB",
     libelle: "Reçu de participation job",
-    description: "Reçu de participation à un job étudiant encadré par la JE.",
+    description: "Reçu de participation à un job encadré par l'association.",
     categorie: "RECU",
     module: "tresorerie",
     formatReference: "RC{seq:3}-JOBS-{mandat}",
@@ -94,7 +94,7 @@ export const CATALOGUE_DOCUMENTS: DefinitionModeleDocument[] = [
     code: "RECU_DIVERS",
     libelle: "Reçu d'encaissement divers",
     description:
-      "Reçu pour tout encaissement ne relevant pas d'une famille dédiée (JeBex, remboursement, participation ponctuelle).",
+      "Reçu pour tout encaissement ne relevant pas d'une famille dédiée (remboursement, participation ponctuelle, tombola).",
     categorie: "RECU",
     module: "tresorerie",
     formatReference: "RC{seq:3}-DIV-{mandat}",
@@ -103,7 +103,7 @@ export const CATALOGUE_DOCUMENTS: DefinitionModeleDocument[] = [
   },
   {
     code: "BUDGET_PREVISIONNEL",
-    libelle: "Budget prévisionnel du mandat",
+    libelle: "Budget prévisionnel de l'exercice",
     description:
       "Postes de charges et de recettes chiffrés mois par mois, sous-totaux, bilan mensuel et solde de trésorerie budgétaire cumulé.",
     categorie: "RAPPORT",
@@ -116,7 +116,7 @@ export const CATALOGUE_DOCUMENTS: DefinitionModeleDocument[] = [
     code: "RAPPORT_SYNTHESE_TRESORERIE",
     libelle: "Rapport de synthèse trésorerie",
     description:
-      "Synthèse sur une ou plusieurs périodes choisies (jusqu'au mandat entier) : réalisé contre budget, répartitions, comparaison au mandat précédent, points forts et de vigilance.",
+      "Synthèse sur une ou plusieurs périodes (jusqu'à l'exercice entier) : réalisé contre budget, répartitions, comparaison à l'exercice précédent, points forts et de vigilance.",
     categorie: "RAPPORT",
     module: "tresorerie",
     formatReference: "RAPS-{seq:2}-{mandat}",
@@ -213,7 +213,7 @@ export const CATALOGUE_DOCUMENTS: DefinitionModeleDocument[] = [
     code: "ATTESTATION_MEMBRE",
     libelle: "Attestation d'appartenance",
     description:
-      "Attestation qu'un membre appartient à la JE pour le mandat en cours.",
+      "Attestation qu'un membre appartient à l'association pour l'exercice en cours.",
     categorie: "ATTESTATION",
     module: "tresorerie",
     formatReference: "ATT-{seq:3}-{mandat}",

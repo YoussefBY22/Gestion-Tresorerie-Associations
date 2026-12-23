@@ -14,21 +14,26 @@ import {
 } from "@/modules/tresorerie/models";
 import { comptePourMode } from "@/modules/tresorerie/services/caisse";
 import { compterDepassementsEspeces } from "@/modules/tresorerie/services/conformite-especes";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import {
   TableauFlux,
   type FluxVue,
 } from "@/modules/tresorerie/components/tableau-flux";
-import { FormulaireFlux } from "@/modules/tresorerie/components/formulaire-flux";
+import { NouvelleOperation } from "@/modules/tresorerie/components/nouvelle-operation";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { propositionsRecurrentes } from "@/modules/tresorerie/services/recurrentes";
+import { OperationsRecurrentes } from "@/modules/tresorerie/components/operations-recurrentes";
 import { AlerteDb } from "@/components/ui/alerte-db";
 
 export const dynamic = "force-dynamic";
 
 const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 
-export default async function FluxPage() {
+export default async function FluxPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
   const session = await auth();
   if (!session?.user) redirect("/login");
   if (!can(session.user.roles, "tresorerie", "lire")) redirect("/");
@@ -48,7 +53,6 @@ export default async function FluxPage() {
     if (mandatActif) {
       const bruts = await FluxTresorerieModel.find({ mandat: mandatActif._id })
         .sort({ date: -1 })
-        .limit(100)
         .lean();
       flux = bruts.map((f) => ({
         id: String(f._id),
@@ -61,6 +65,7 @@ export default async function FluxPage() {
         categorie: f.categorie,
         compte: f.compte ?? comptePourMode(f.modePaiement),
         justificatifRef: f.justificatifRef ?? "",
+        pieceUrl: f.pieceFichierId ? `/api/tresorerie/flux/${String(f._id)}/piece` : null,
         notes: f.notes ?? "",
       }));
       const budget = await BudgetPrevisionnelModel.findOne({ mandat: mandatActif._id })
@@ -72,6 +77,21 @@ export default async function FluxPage() {
     erreurDb = err instanceof Error ? err.message : String(err);
   }
 
+  // Loyer, assurance, abonnement… : proposés plutôt que ressaisis.
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const recurrentes = propositionsRecurrentes(
+    flux.map((f) => ({
+      tiers: f.tiers,
+      categorie: f.categorie,
+      montant: f.montant,
+      type: f.type,
+      date: f.dateISO,
+      compte: f.compte,
+      modePaiement: f.modePaiement,
+    })),
+    aujourdhui
+  ).filter((p) => categories.includes(p.categorie));
+
   const horsPlafond = compterDepassementsEspeces(
     flux.map((f) => ({
       type: f.type === "DECAISSEMENT" ? "DECAISSEMENT" : "ENCAISSEMENT",
@@ -81,65 +101,46 @@ export default async function FluxPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
-        title="Journal des flux"
-        description={`Toutes les opérations tracées (EX-TRS-03) · justificatif obligatoire (lien Drive en attendant la GED) · au-delà de ${PLAFOND_ESPECES_DT} DT, les espèces sont signalées, jamais refusées.`}
+        title="Opérations"
+        meta={`${flux.length} opération${flux.length > 1 ? "s" : ""}`}
+        aide={`Au-delà de ${PLAFOND_ESPECES_DT} DT, un paiement en espèces est signalé, jamais refusé.`}
+        actions={
+          peutEcrire ? (
+            <NouvelleOperation
+              categories={categories}
+              typesFlux={TYPES_FLUX}
+              modesPaiement={MODES_PAIEMENT}
+            />
+          ) : undefined
+        }
       />
-      <NavTresorerie actif="/tresorerie/flux" />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+        <div className="space-y-4">
           {horsPlafond > 0 ? (
             <div
               role="alert"
-              className="flex gap-2 rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger lg:col-span-2"
+              title="Le décret-loi n° 2011-88 impose le chèque ou le virement au-delà de ce montant. Corrigez le mode de paiement si le règlement est passé par la banque ; sinon, joignez la pièce et expliquez le dépassement au rapport financier."
+              className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
             >
-              <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
-              <span>
-                <span className="font-medium">
-                  {horsPlafond} opération(s) en espèces au-delà de{" "}
-                  {PLAFOND_ESPECES_DT} DT
-                </span>{" "}
-                — le décret-loi n° 2011-88 du 24 septembre 2011 impose le chèque
-                ou le virement à ce niveau. Elles restent en rouge ci-dessous
-                jusqu&apos;à régularisation : rectifiez le mode de paiement si
-                le règlement est finalement passé par la banque, sinon joignez
-                la pièce et expliquez le dépassement au rapport financier.
-              </span>
+              <TriangleAlert size={15} className="shrink-0" aria-hidden />
+              {horsPlafond} paiement{horsPlafond > 1 ? "s" : ""} en espèces au-delà de{" "}
+              {PLAFOND_ESPECES_DT} DT
             </div>
           ) : null}
-          <Card>
-            <CardHeader>
-              <CardTitle>{flux.length} opération(s)</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <TableauFlux
-                flux={flux}
-                categories={categories}
-                typesFlux={TYPES_FLUX}
-                modesPaiement={MODES_PAIEMENT}
-                peutEcrire={peutEcrire}
-              />
-            </CardContent>
-          </Card>
-
-          {peutEcrire ? (
-            <Card className="h-fit">
-              <CardHeader>
-                <CardTitle>Saisir un flux</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <FormulaireFlux
-                  categories={categories}
-                  typesFlux={TYPES_FLUX}
-                  modesPaiement={MODES_PAIEMENT}
-                />
-              </CardContent>
-            </Card>
-          ) : null}
+          {peutEcrire ? <OperationsRecurrentes propositions={recurrentes} mois={aujourdhui.slice(0, 7)} /> : null}
+          <TableauFlux
+            recherche={q}
+            flux={flux}
+            categories={categories}
+            typesFlux={TYPES_FLUX}
+            modesPaiement={MODES_PAIEMENT}
+            peutEcrire={peutEcrire}
+          />
         </div>
       )}
     </div>

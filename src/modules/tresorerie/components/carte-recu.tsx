@@ -22,6 +22,7 @@ import { supprimerCotisation } from "@/modules/tresorerie/actions/cotisations";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { confirmerAvantEnvoi } from "@/components/ui/confirmation";
 
 /**
  * Un reçu établi, et ce qu'on a le droit d'en faire.
@@ -221,13 +222,7 @@ export function CarteRecu({
                     setRetour(await supprimerRecuNonEnvoye(donnees));
                   }}
                   onSubmit={(e) => {
-                    if (
-                      !window.confirm(
-                        `Supprimer le reçu « ${r.reference} » ?\n\nIl n'a pas été remis : son numéro est rendu, et les reçus non envoyés qui le suivent redescendent d'un cran. L'encaissement repassera dans « nécessitant un reçu ».`
-                      )
-                    ) {
-                      e.preventDefault();
-                    }
+                    confirmerAvantEnvoi(e, `Supprimer le reçu « ${r.reference} » ?\n\nIl n'a pas été remis : son numéro est rendu, et les reçus non envoyés qui le suivent redescendent d'un cran. L'encaissement repassera dans « nécessitant un reçu ».`);
                   }}
                 >
                   <input type="hidden" name="documentId" value={r.documentId} />
@@ -249,13 +244,7 @@ export function CarteRecu({
                   <form
                     action={supprimerCotisation}
                     onSubmit={(e) => {
-                      if (
-                        !window.confirm(
-                          `Supprimer la cotisation de ${r.intitule} (${r.montant} DT) et son reçu ${r.reference} ?\n\nLe reçu n'ayant pas été remis, son numéro est rendu. ${r.intitule} reste inscrit au registre des adhérents.`
-                        )
-                      ) {
-                        e.preventDefault();
-                      }
+                      confirmerAvantEnvoi(e, `Supprimer la cotisation de ${r.intitule} (${r.montant} DT) et son reçu ${r.reference} ?\n\nLe reçu n'ayant pas été remis, son numéro est rendu. ${r.intitule} reste inscrit au registre des adhérents.`);
                     }}
                   >
                     <input

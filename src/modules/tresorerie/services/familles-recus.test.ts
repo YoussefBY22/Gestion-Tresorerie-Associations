@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   composerFamilles,
   familleDeLaCle,
+  familleProposee,
   numerosParFamille,
   prefixeCompteur,
   segmentReference,
@@ -236,5 +237,31 @@ describe("composerFamilles", () => {
       compteurs: [],
     });
     expect(familles.some((f) => f.valeur === "perso:a")).toBe(false);
+  });
+});
+
+describe("familleProposee", () => {
+  const familles = [
+    { valeur: "RECU_COTISATION" },
+    { valeur: "RECU_DON" },
+    { valeur: "RECU_PRODUIT" },
+    { valeur: "RECU_DIVERS" },
+  ];
+
+  it("suit la catégorie de l'opération", () => {
+    expect(familleProposee("Cotisations", familles)).toBe("RECU_COTISATION");
+    expect(familleProposee("Dons", familles)).toBe("RECU_DON");
+    expect(familleProposee("Subventions", familles)).toBe("RECU_DON");
+    expect(familleProposee("Ventes", familles)).toBe("RECU_PRODUIT");
+  });
+
+  it("ne propose jamais la cotisation par défaut", () => {
+    expect(familleProposee("Prestations", familles)).toBe("RECU_DIVERS");
+    expect(familleProposee("Job étudiant", familles)).toBe("RECU_DIVERS");
+  });
+
+  it("se rabat sur la première famille sans reçu divers", () => {
+    expect(familleProposee("Autre", [{ valeur: "RECU_DON" }])).toBe("RECU_DON");
+    expect(familleProposee("Autre", [])).toBe("");
   });
 });

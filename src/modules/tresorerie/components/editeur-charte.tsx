@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { confirmerAvantEnvoi } from "@/components/ui/confirmation";
 
 /**
  * Édition d'un modèle de document, avec son aperçu à côté.
@@ -177,7 +178,7 @@ export function EditeurCharte({
 
   // Le lien « ouvrir à part » sert la charte enregistrée : c'est bien ce
   // qu'on veut y voir, l'état retenu, pas un brouillon en cours de frappe.
-  const lienApercu = `/api/tresorerie/modeles/${charte.id}/apercu?modele=${apercu}&v=${version}`;
+  const lienApercu = `/api/tresorerie/modeles/${encodeURIComponent(charte.id)}/apercu?modele=${encodeURIComponent(apercu)}&v=${encodeURIComponent(String(version))}`;
 
   const valeursApercu: ValeursApercu = {
     modele: apercu,
@@ -241,13 +242,7 @@ export function EditeurCharte({
           <form
             action={supprimerCharte}
             onSubmit={(e) => {
-              if (
-                !window.confirm(
-                  `Supprimer le modèle « ${charte.nom} » ?\n\nIl part à la corbeille et reste restaurable 30 jours. Les documents déjà émis ne changent pas ; les suivants reprendront le modèle par défaut, ou la charte livrée avec l'application.`
-                )
-              ) {
-                e.preventDefault();
-              }
+              confirmerAvantEnvoi(e, `Supprimer le modèle « ${charte.nom} » ?\n\nIl part à la corbeille et reste restaurable 30 jours. Les documents déjà émis ne changent pas ; les suivants reprendront le modèle par défaut, ou la charte livrée avec l'application.`);
             }}
           >
             <input type="hidden" name="charteId" value={charte.id} />
@@ -264,7 +259,7 @@ export function EditeurCharte({
       </div>
 
       {ouvert ? (
-        <div className="grid gap-4 border-t border-border p-3 lg:grid-cols-[1fr_1fr]">
+        <div className="grid grid-cols-1 gap-4 border-t border-border p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-4">
             <Section titre="Identité">
               <Champ label="Nom du modèle">
@@ -313,7 +308,7 @@ export function EditeurCharte({
             </Section>
 
             <Section titre="Couleurs">
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Couleur
                   label="Principale (bandeau, titres)"
                   valeur={valeurs.couleurPrimaire}
@@ -379,10 +374,10 @@ export function EditeurCharte({
               </p>
               {paquets.map((paquet) => (
                 <fieldset key={paquet.categorie} className="mt-2">
-                  <legend className="text-xs font-medium uppercase text-muted-foreground">
+                  <legend className="text-xs font-medium text-muted-foreground">
                     {paquet.libelle}
                   </legend>
-                  <div className="mt-1 grid gap-1 sm:grid-cols-2">
+                  <div className="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
                     {paquet.modeles.map((m) => (
                       <label
                         key={m.code}
@@ -540,7 +535,7 @@ function Section({
 }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="text-xs font-semibold uppercase text-muted-foreground">
+      <legend className="text-xs font-semibold text-muted-foreground">
         {titre}
       </legend>
       {children}

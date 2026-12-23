@@ -19,7 +19,18 @@ const CHOIX: { valeur: Theme; libelle: string; icone: React.ReactNode }[] = [
  * instantané) puis persisté en cookie par la Server Action, qui redevient la
  * source de vérité au rendu suivant.
  */
-export function SelecteurTheme({ theme }: { theme: Theme }) {
+export function SelecteurTheme({
+  theme,
+  variante = "page",
+}: {
+  theme: Theme;
+  /**
+   * `barre` : posé sur la barre latérale, toujours sombre quel que soit le
+   * thème. Les jetons de la page (bordure, fond atténué) y seraient clairs
+   * sur sombre en thème clair, donc illisibles.
+   */
+  variante?: "page" | "barre";
+}) {
   const [enCours, demarrer] = useTransition();
 
   function choisir(valeur: Theme) {
@@ -40,7 +51,8 @@ export function SelecteurTheme({ theme }: { theme: Theme }) {
       role="group"
       aria-label="Thème de l'interface"
       className={cn(
-        "flex items-center gap-0.5 rounded-md border border-border p-0.5",
+        "flex items-center gap-0.5 rounded-md border p-0.5",
+        variante === "barre" ? "border-sidebar-strong/10" : "border-border",
         enCours && "opacity-60"
       )}
     >
@@ -57,9 +69,13 @@ export function SelecteurTheme({ theme }: { theme: Theme }) {
             className={cn(
               "flex h-7 w-7 items-center justify-center rounded transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              actif
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              variante === "barre"
+                ? actif
+                  ? "bg-sidebar-strong/[0.12] text-sidebar-strong"
+                  : "text-sidebar-muted hover:bg-sidebar-strong/[0.06] hover:text-sidebar-strong"
+                : actif
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
             {c.icone}

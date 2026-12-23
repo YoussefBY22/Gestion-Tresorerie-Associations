@@ -41,7 +41,11 @@ Une association tunisienne ne tient pas ses comptes comme une entreprise : elle 
 - **Import de modèles existants** : déposez un `.xlsx`, un `.pptx` ou un `.docx`, l'application en lit la mise en page et en fait un modèle retouchable.
 - **Gestion des reçus et des cotisations** : un encaissement donne droit à un reçu numéroté, la cotisation de chaque adhérent est suivie membre par membre, à jour ou en attente.
 - **Pilotage en continu** : solde de trésorerie réel (caisse et banque, le relevé bancaire fait foi), seuil d'alerte, budget prévisionnel mois par mois, suivi réel contre prévu, calendrier des échéances fiscales avec rappels à J-7.
-- **Sécurité et rôles** : administrateur, trésorier et lecteur (président, commissaire aux comptes), mots de passe hachés, et un **test automatique qui échoue si une action serveur n'est pas protégée**.
+- **Pensée pour le téléphone** : application **installable** sur l'écran d'accueil, navigation en tiroir, et **scanner de pièces** — on photographie un reçu, il est redressé, blanchi et joint en PDF, **calculé sur l'appareil**.
+- **Lecture des factures fournisseurs** : une photo suffit, le texte est lu dans le navigateur (OCR) et préremplit la facture reçue de la déclaration.
+- **Relance en un clic** d'un client en retard, par e-mail ou WhatsApp pré-rédigés.
+- **Visite guidée** de chaque page, et une aide « ? » sur chaque notion.
+- **Sécurité et rôles** : administrateur, trésorier et lecteur (président, commissaire aux comptes), mots de passe hachés, essais de connexion limités, en-têtes de sécurité, et un **test automatique qui échoue si une action serveur n'est pas protégée** (voir [l'audit](docs/audit-securite.md)).
 
 ## 🖼️ Captures
 
@@ -129,6 +133,7 @@ La licence restera en attente jusqu'à la finalisation complète du projet.
 
 ### Justifier
 
+- **Pièce photographiée dès la saisie** d'une opération ; la feuille de caisse mène directement à chaque pièce.
 - **Reçus** pour les encaissements, les cotisations et les dons, numérotés sans trou, avec les mentions exigées par le décret-loi 2011-88.
 - **Familles de reçus** paramétrables, modèles de documents éditables.
 - **Moteur de documents** : gabarits et canevas, import de modèles existants (XLSX, DOCX, PPTX), charte graphique, PDF avec police embarquée.
@@ -285,7 +290,16 @@ Trois garde-fous :
 - le **mot de passe n'est jamais lu**, seulement remplacé, et n'apparaît dans
   aucun journal.
 
-Les comptes se gèrent dans **Administration › Comptes**.
+Les comptes se gèrent dans **Administration › Comptes**. Chacun change son
+mot de passe dans **Mon compte** (clic sur son nom, en bas de la barre
+latérale) — à faire dès la remise du compte.
+
+**Mot de passe oublié, sans service extérieur.** Pas d'e-mail de
+réinitialisation : depuis Mon compte, chacun génère **dix codes de secours**
+à usage unique, à garder hors de l'application. « Mot de passe oublié ? » sur
+l'écran de connexion en consomme un. Sans code, un administrateur redéfinit le
+mot de passe, et en dernier recours, sur le poste qui héberge l'application :
+`npm run mot-de-passe -- adresse@exemple.org`.
 
 ---
 
@@ -348,6 +362,8 @@ chacune porter leur justification écrite.
 | `npm run seed` | Crée l'exercice en cours et le premier compte. |
 | `npm run etat` | Diagnostic : la base répond-elle, que contient-elle. |
 | `npm run compte:test` | Crée (ou retire avec `-- --supprimer`) un compte de test. |
+| `npm run mot-de-passe -- <e-mail>` | Redéfinit un mot de passe (provisoire, affiché une fois). |
+| `npm run demo` | Remplit un exercice de démonstration (`-- --supprimer` pour le retirer). |
 | `npm run typecheck` | Vérification des types. |
 | `npm run lint` | ESLint. |
 | `npm test` | Toute la suite de tests. |
@@ -361,10 +377,13 @@ chacune porter leur justification écrite.
 
 ## Couleurs
 
-La couleur de la structure se saisit dans **Administration › Paramétrage ›
-Apparence**, en hexadécimal. Elle habille les boutons, les liens et la barre
-latérale, et sert de couleur par défaut aux documents émis et aux e-mails.
-Le thème sombre l'éclaircit tout seul : on ne règle qu'une valeur.
+Les couleurs se règlent dans **Administration › Paramétrage › Apparence** :
+cinq palettes toutes faites, ou « Personnaliser » — couleur **principale**
+(boutons, liens, courbes, documents émis) et **secondaire** (barre latérale),
+au sélecteur, en hexadécimal ou en RVB. Un aperçu et des alertes signalent les
+combinaisons illisibles ; le texte de la barre passe seul en clair ou en
+sombre. « Réinitialiser l'apparence » remet tout d'origine, fond de l'écran de
+connexion compris (cinq décors animés au choix).
 
 Sans rien saisir, l'application sort en **bleu d'encre** (`#2c4a7c`) — neutre,
 et assez éloigné du vert « encaissé », de l'ambre « à surveiller » et du rouge
@@ -430,6 +449,10 @@ Elles ne sont pas décoratives : chacune vient d'un problème rencontré.
 - **Clôture d'exercice.** L'application sait ouvrir et archiver un exercice ;
   le report automatique des soldes d'un exercice sur le suivant reste à
   écrire.
+- **Rapprochement bancaire par import du relevé (CSV)** et **opérations
+  récurrentes** proposées chaque mois — voir [l'étude de l'existant](docs/etude-existant.html).
+- **Intégration de la plateforme TEJ** (retenue à la source) : exporter les
+  retenues du mois au format attendu, à cadrer avec la documentation officielle.
 - **Taux et seuils fiscaux.** Ils sont corrects pour la Tunisie au moment de
   l'écriture et paramétrables, mais ce sont des valeurs de droit : à
   reverifier à chaque loi de finances.

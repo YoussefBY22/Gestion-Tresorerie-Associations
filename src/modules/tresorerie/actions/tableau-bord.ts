@@ -18,7 +18,6 @@ import {
   LIBELLES_STATUT_OBJECTIF,
   OBJECTIFS_OBLIGATOIRES,
   STATUTS_OBJECTIF_FINANCIER,
-  objectifSupprimable,
 } from "@/modules/tresorerie/services/strategie-financiere";
 import {
   SECTIONS_BUDGET,
@@ -288,7 +287,54 @@ export async function majStatutObjectif(formData: FormData) {
   rafraichirStrategie();
 }
 
-/** Supprime directement un objectif non verrouillé. */
+/**
+ * Corrige un objectif, de base ou non. Les objectifs « de base » venaient de
+ * la Norme JE et ne se touchaient pas ; l'application sert désormais toute
+ * association, pour qui un objectif de chiffre d'affaires n'a souvent pas de
+ * sens. La correction reste tracée au journal, avec l'ancien libellé.
+ */
+export async function modifierObjectifFinancier(formData: FormData) {
+  const session = await exigerModuleEtPermission("tresorerie", "ecrire");
+  const donnees = z
+    .object({
+      objectifId: z.string().min(1),
+      libelle: z.string().trim().min(2).max(200),
+      cible: z.string().trim().max(120).optional(),
+      kpiAssocie: z.string().trim().max(160).optional(),
+      echeance: z.string().trim().optional(),
+    })
+    .parse({
+      objectifId: formData.get("objectifId"),
+      libelle: formData.get("libelle"),
+      cible: formData.get("cible") || undefined,
+      kpiAssocie: formData.get("kpiAssocie") || undefined,
+      echeance: formData.get("echeance") || undefined,
+    });
+
+  await connectDb();
+  const mandat = await mandatActifRequis();
+  const strategie = await StrategieFinanciereModel.findOne({ mandat: mandat._id });
+  if (!strategie) throw new Error("Stratégie financière introuvable.");
+  const objectif = strategie.objectifs.id(donnees.objectifId);
+  if (!objectif) throw new Error("Objectif introuvable.");
+
+  const ancien = objectif.libelle;
+  objectif.libelle = donnees.libelle;
+  objectif.cible = donnees.cible ?? "";
+  objectif.kpiAssocie = donnees.kpiAssocie ?? "";
+  objectif.echeance = donnees.echeance ? new Date(donnees.echeance) : undefined;
+  await strategie.save();
+
+  await journaliser(session, {
+    action: "tresorerie.strategieFinanciere.objectif.modifier",
+    entite: "StrategieFinanciere",
+    entiteId: donnees.objectifId,
+    details: ancien === donnees.libelle ? donnees.libelle : `${ancien} → ${donnees.libelle}`,
+  });
+  rafraichirStrategie();
+}
+
+/** Supprime un objectif, de base ou non (voir modifierObjectifFinancier). */
 export async function supprimerObjectifFinancier(formData: FormData) {
   const session = await exigerModuleEtPermission("tresorerie", "ecrire");
   const objectifId = z.string().min(1).parse(formData.get("objectifId"));
@@ -300,19 +346,8 @@ export async function supprimerObjectifFinancier(formData: FormData) {
 
   const objectif = strategie.objectifs.id(objectifId);
   if (!objectif) throw new Error("Objectif introuvable.");
-  if (
-    !objectifSupprimable(
-      Boolean(objectif.verrouille),
-      objectif.demandeSuppression
-        ? { statut: objectif.demandeSuppression.statut as "EN_ATTENTE" | "ACCEPTEE" | "REFUSEE" }
-        : null
-    )
-  ) {
-    throw new Error(
-      "Cet objectif est imposé par la Norme JE : demandez l'accord du Président pour le supprimer."
-    );
-  }
-
+  const deBase = Boolean(objectif.verrouille);
+  const libelle = objectif.libelle;
   strategie.objectifs.pull(objectifId);
   await strategie.save();
 
@@ -320,6 +355,7 @@ export async function supprimerObjectifFinancier(formData: FormData) {
     action: "tresorerie.strategieFinanciere.objectif.supprimer",
     entite: "StrategieFinanciere",
     entiteId: objectifId,
+    details: deBase ? `${libelle} (objectif de base)` : libelle,
   });
   rafraichirStrategie();
 }

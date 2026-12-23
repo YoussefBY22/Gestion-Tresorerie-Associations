@@ -1,12 +1,16 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { resoudreTheme } from "@/modules/core/services/theme";
 import {
   COULEUR_PRIMAIRE_DEFAUT,
+  COULEUR_SECONDAIRE_DEFAUT,
+  barreClaire,
+  texteBarre,
   couleurValide,
 } from "@/modules/core/apparence";
 import { getParametre } from "@/modules/core/services/parametrage";
+import { ConfirmationGlobale } from "@/components/ui/confirmation";
 
 /*
  * Montserrat, la police de la charte — servie depuis le dépôt, pas depuis
@@ -37,7 +41,16 @@ const montserrat = localFont({
   ],
 });
 
+export const viewport: Viewport = {
+  themeColor: "#1b2331",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
+  applicationName: "Trésorerie",
+  appleWebApp: { capable: true, title: "Trésorerie", statusBarStyle: "black-translucent" },
+  icons: { apple: "/icones/apple-touch-icon.png" },
   title: {
     default: "Trésorerie",
     template: "%s · Trésorerie",
@@ -58,7 +71,7 @@ export default async function RootLayout({
   /*
    * La couleur de la structure, posée sur <html> comme variable CSS.
    *
-   * Une seule variable est injectée — `--primary-base`. Les deux thèmes en
+   * La couleur principale est injectée en `--primary-base` ; les deux thèmes en
    * dérivent le survol, l'état actif de la barre latérale et la version
    * éclaircie du mode sombre (voir `globals.css`). Injecter la couleur
    * finale à la place empêcherait le mode sombre de l'éclaircir, puisqu'un
@@ -71,17 +84,37 @@ export default async function RootLayout({
   const couleur =
     couleurValide(await getParametre("apparence.couleurPrimaire")) ??
     COULEUR_PRIMAIRE_DEFAUT;
+  // Couleur secondaire : la barre latérale. Si elle est claire, le texte de
+  // la barre passe en sombre (sinon il serait blanc sur blanc).
+  const secondaire =
+    couleurValide(await getParametre("apparence.couleurSecondaire")) ??
+    COULEUR_SECONDAIRE_DEFAUT;
+  const variables: Record<string, string> = {
+    "--primary-base": couleur,
+    "--sidebar-base": secondaire,
+  };
+  if (barreClaire(secondaire)) {
+    const t = texteBarre(secondaire);
+    variables["--sidebar-fort"] = t.fort;
+    variables["--sidebar-texte"] = t.normal;
+    variables["--sidebar-discret"] = t.discret;
+    variables["--sidebar-actif"] = couleur;
+  }
 
   return (
     <html
       lang="fr"
       // "systeme" = pas d'attribut → la media query prefers-color-scheme décide.
       data-theme={theme === "systeme" ? undefined : theme}
-      style={{ "--primary-base": couleur } as React.CSSProperties}
+      style={variables as React.CSSProperties}
       className={`${montserrat.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col font-sans">{children}</body>
+      <body className="min-h-full flex flex-col font-sans">
+        {children}
+        {/* Fenêtre de confirmation unique, appelée par `confirmer()`. */}
+        <ConfirmationGlobale />
+      </body>
     </html>
   );
 }

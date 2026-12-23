@@ -19,6 +19,24 @@ export const LIBELLES_COMPTE: Record<Compte, string> = {
   BANQUE: "Compte bancaire",
 };
 
+/*
+ * Libellés d'affichage des codes enregistrés en base. Les écrans montraient
+ * les codes tels quels — « ENCAISSEMENT », « ESPECES » — en majuscules et sans
+ * accent. Le code reste la valeur stockée ; seul l'affichage change.
+ */
+export const LIBELLES_TYPE_FLUX: Record<string, string> = {
+  ENCAISSEMENT: "Entrée",
+  DECAISSEMENT: "Sortie",
+};
+
+export const LIBELLES_MODE_PAIEMENT: Record<string, string> = {
+  VIREMENT: "Virement",
+  CHEQUE: "Chèque",
+  ESPECES: "Espèces",
+  CARTE: "Carte",
+  AUTRE: "Autre",
+};
+
 /** Sens d'un mouvement interne, vu depuis la banque. */
 export const SENS_MOUVEMENT = ["RETRAIT", "VERSEMENT"] as const;
 export type SensMouvement = (typeof SENS_MOUVEMENT)[number];
@@ -36,6 +54,11 @@ export type FluxPourCaisse = {
   tiers: string;
   categorie: string;
   justificatifRef?: string | null;
+  /** Identifiants, pour relier une ligne de la feuille à sa pièce. */
+  id?: string;
+  facture?: string | null;
+  /** Adresse du PDF joint à la saisie. */
+  piece?: string | null;
 };
 
 export type MouvementInterne = {
@@ -155,7 +178,36 @@ export type LigneJournal = {
   debit: number;
   soldeCourant: number;
   sansJustificatif: boolean;
+  /** Où ouvrir la pièce de cette ligne, s'il y en a une. */
+  lien: LienPiece | null;
+  interne: boolean;
 };
+
+export type LienPiece = { href: string; externe: boolean; titre: string };
+
+/**
+ * Où mène la référence d'une ligne de la feuille de caisse.
+ *
+ * - une adresse web (pièce rangée dans un drive) s'ouvre telle quelle ;
+ * - un règlement de facture mène aux factures ;
+ * - un don ou une cotisation mène à son registre ;
+ * - sinon, l'opération elle-même, retrouvée par sa référence.
+ */
+export function lienPiece(f: {
+  justificatifRef?: string | null;
+  categorie: string;
+  facture?: string | null;
+  piece?: string | null;
+}): LienPiece | null {
+  const ref = f.justificatifRef?.trim() ?? "";
+  if (f.piece) return { href: f.piece, externe: true, titre: "Ouvrir la pièce" };
+  if (/^https?:\/\//i.test(ref)) return { href: ref, externe: true, titre: "Ouvrir la pièce" };
+  if (f.facture) return { href: `/tresorerie/factures?q=${encodeURIComponent(ref)}`, externe: false, titre: "Voir la facture" };
+  if (/\bdons?\b/i.test(f.categorie)) return { href: "/tresorerie/registres/dons", externe: false, titre: "Registre des dons" };
+  if (/cotisation/i.test(f.categorie)) return { href: "/tresorerie/registres/cotisations", externe: false, titre: "Registre des cotisations" };
+  if (ref) return { href: `/tresorerie/flux?q=${encodeURIComponent(ref)}`, externe: false, titre: "Voir l'opération" };
+  return null;
+}
 
 /**
  * Feuille chronologique d'un compte, avec solde courant après chaque
@@ -178,6 +230,8 @@ export function feuilleDeCompte(
     credit: number;
     debit: number;
     sansJustificatif: boolean;
+    lien: LienPiece | null;
+    interne: boolean;
     ordre: number;
   };
 
@@ -194,6 +248,8 @@ export function feuilleDeCompte(
       credit: entree ? f.montant : 0,
       debit: entree ? 0 : f.montant,
       sansJustificatif: !f.justificatifRef?.trim(),
+      lien: lienPiece(f),
+      interne: false,
       ordre: ordre++,
     });
   }
@@ -213,6 +269,8 @@ export function feuilleDeCompte(
       debit: entree ? 0 : m.montant,
       // Un virement interne n'appelle pas de justificatif externe.
       sansJustificatif: false,
+      lien: null,
+      interne: true,
       ordre: ordre++,
     });
   }
@@ -230,6 +288,8 @@ export function feuilleDeCompte(
       debit: b.debit,
       soldeCourant: solde,
       sansJustificatif: b.sansJustificatif,
+      lien: b.lien,
+      interne: b.interne,
     };
   });
 

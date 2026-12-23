@@ -159,11 +159,14 @@ export function BarresHorizontales({
   suffixe = "",
   couleur = "var(--primary)",
   max: maxImpose,
+  format,
 }: {
   donnees: { label: string; valeur: number }[];
   suffixe?: string;
   couleur?: string;
   max?: number;
+  /** Formateur de la valeur (« 12 450 DT ») ; à défaut, le nombre brut. */
+  format?: (valeur: number) => string;
 }) {
   if (donnees.length === 0) {
     return <p className="text-sm text-muted-foreground">Aucune donnée.</p>;
@@ -178,7 +181,7 @@ export function BarresHorizontales({
               {d.label}
             </span>
             <span className="shrink-0 font-medium tabular-nums">
-              {d.valeur.toLocaleString("fr-FR")}
+              {format ? format(d.valeur) : d.valeur.toLocaleString("fr-FR")}
               {suffixe}
             </span>
           </div>
@@ -304,6 +307,69 @@ export function BarreVsTemps({
         <span>{pctAvancement} % réalisé</span>
         <span>temps écoulé : {pctTemps} %</span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Répartition d'un total en parts : une barre empilée (la part de chaque
+ * poste d'un coup d'œil), puis la liste — montant et pourcentage, alignés.
+ * Les nuances d'une même couleur (le sens : recette ou dépense) remplacent
+ * une palette arc-en-ciel qui faisait croire à des catégories de nature
+ * différente.
+ */
+export function Repartition({
+  donnees,
+  couleur,
+  format,
+  max = 7,
+}: {
+  donnees: { label: string; valeur: number }[];
+  couleur: string;
+  format: (valeur: number) => string;
+  /** Au-delà, les plus petits postes sont regroupés en « Autres ». */
+  max?: number;
+}) {
+  const tries = [...donnees].filter((d) => d.valeur > 0).sort((a, b) => b.valeur - a.valeur);
+  if (tries.length === 0) {
+    return <p className="text-sm text-muted-foreground">Aucune donnée</p>;
+  }
+  const visibles = tries.slice(0, max);
+  const reste = tries.slice(max).reduce((s, d) => s + d.valeur, 0);
+  const parts = reste > 0 ? [...visibles, { label: "Autres", valeur: reste }] : visibles;
+  const total = parts.reduce((s, d) => s + d.valeur, 0);
+  // Du plus foncé au plus clair : la part principale ressort.
+  const teinte = (i: number) =>
+    `color-mix(in oklab, ${couleur} ${Math.max(28, 100 - i * (72 / Math.max(1, parts.length - 1)))}%, var(--card))`;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label="Répartition">
+        {parts.map((d, i) => (
+          <span
+            key={d.label}
+            title={`${d.label} : ${format(d.valeur)}`}
+            className="h-full first:rounded-l-full last:rounded-r-full"
+            style={{ width: `${(d.valeur / total) * 100}%`, background: teinte(i) }}
+          />
+        ))}
+      </div>
+      <ul className="space-y-1.5 text-sm">
+        {parts.map((d, i) => (
+          <li key={d.label} className="flex items-center gap-2.5">
+            <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: teinte(i) }} />
+            <span className="min-w-0 flex-1 truncate" title={d.label}>
+              {d.label}
+            </span>
+            <span className="w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+              {Math.round((d.valeur / total) * 100)} %
+            </span>
+            <span className="w-28 shrink-0 whitespace-nowrap text-right font-medium tabular-nums">
+              {format(d.valeur)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

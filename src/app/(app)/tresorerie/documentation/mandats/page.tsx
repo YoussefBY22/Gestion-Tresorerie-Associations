@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Types } from "mongoose";
-import { ArrowLeft } from "lucide-react";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
 import { connectDb } from "@/lib/db";
@@ -14,8 +12,9 @@ import {
 } from "@/modules/tresorerie/models";
 import { INDICATEURS_COMPARAISON_MANDATS } from "@/modules/tresorerie/services/tableau-bord";
 import { enregistrerComparaisonMandat } from "@/modules/tresorerie/actions/tableau-bord";
-import { NavTresorerie } from "@/modules/tresorerie/components/nav-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
+import { dt } from "@/lib/montants";
+import { Onglets, ONGLETS_RAPPORTS } from "@/components/ui/onglets";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +24,27 @@ export const dynamic = "force-dynamic";
 
 function formaterTaux(t: number | null): string {
   return t === null ? "—" : `${Math.round(t * 1000) / 10} %`;
+}
+
+/** « Trésorerie — Solde ouverture (DT) » → « Solde d'ouverture ». La clé stockée ne change pas. */
+function libelleIndicateur(indicateur: string): string {
+  return indicateur
+    .replace(/^Trésorerie\s+—\s+/, "")
+    .replace(/\s*\((DT|%)\)$/, "")
+    .replace(/^Solde ouverture$/, "Solde d'ouverture")
+    .replace(/^Solde clôture$/, "Solde de clôture");
+}
+
+/** Valeur saisie ou calculée, au format de l'application. */
+function formaterIndicateur(indicateur: string, valeur: string | undefined) {
+  if (valeur === undefined || valeur === "") {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  const nombre = Number(String(valeur).replace(/[\s%]/g, "").replace(/,/g, "."));
+  if (!Number.isFinite(nombre)) return valeur;
+  if (indicateur.endsWith("(%)")) return `${String(Math.round(nombre * 10) / 10).replace(".", ",")} %`;
+  if (indicateur.endsWith("(DT)")) return dt(nombre);
+  return valeur;
 }
 
 export default async function ComparaisonMandatsPage() {
@@ -92,19 +112,12 @@ export default async function ComparaisonMandatsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
-        title="Comparaison des mandats"
-        description="Le mandat en cours se calcule seul ; les mandats antérieurs à l'application se saisissent à la main, une fois."
-        actions={
-          <Link href="/tresorerie/documentation">
-            <Button size="sm" variant="outline">
-              <ArrowLeft size={14} /> Documentation
-            </Button>
-          </Link>
-        }
+        title="Comparaison des exercices"
+        aide="L'exercice en cours se calcule seul. Les exercices antérieurs se saisissent une fois, à la main."
       />
-      <NavTresorerie actif="/tresorerie/documentation" />
+      <Onglets onglets={ONGLETS_RAPPORTS} />
 
       {erreurDb ? (
         <AlerteDb erreur={erreurDb} />
@@ -119,9 +132,9 @@ export default async function ComparaisonMandatsPage() {
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Indicateur</th>
-                    <th className="py-2 pr-3 font-medium">{annee} (en cours)</th>
+                    <th className="py-2 pr-3 text-right font-medium">{annee}</th>
                     {anneesHistorique.map((a) => (
-                      <th key={a} className="py-2 pr-3 font-medium">
+                      <th key={a} className="py-2 pr-3 text-right font-medium">
                         {a}
                       </th>
                     ))}
@@ -130,17 +143,13 @@ export default async function ComparaisonMandatsPage() {
                 <tbody>
                   {INDICATEURS_COMPARAISON_MANDATS.map((i) => (
                     <tr key={i} className="border-b border-border/60">
-                      <td className="py-2 pr-3 font-medium">{i}</td>
-                      <td className="py-2 pr-3 tabular-nums">
-                        {mandatActuel[i] ?? (
-                          <span className="text-muted-foreground">—</span>
-                        )}
+                      <td className="py-2 pr-3 font-medium">{libelleIndicateur(i)}</td>
+                      <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
+                        {formaterIndicateur(i, mandatActuel[i])}
                       </td>
                       {anneesHistorique.map((a) => (
-                        <td key={a} className="py-2 pr-3 tabular-nums">
-                          {valeurs.get(`${i}|${a}`) ?? (
-                            <span className="text-muted-foreground">—</span>
-                          )}
+                        <td key={a} className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
+                          {formaterIndicateur(i, valeurs.get(`${i}|${a}`))}
                         </td>
                       ))}
                     </tr>
@@ -155,7 +164,7 @@ export default async function ComparaisonMandatsPage() {
                 className="flex flex-wrap items-end gap-2 border-t border-border pt-3"
               >
                 <label className="text-sm">
-                  Mandat
+                  Exercice
                   <Input
                     name="annee"
                     required
@@ -173,7 +182,7 @@ export default async function ComparaisonMandatsPage() {
                   >
                     {INDICATEURS_COMPARAISON_MANDATS.map((i) => (
                       <option key={i} value={i}>
-                        {i}
+                        {libelleIndicateur(i)}
                       </option>
                     ))}
                   </select>
@@ -187,17 +196,12 @@ export default async function ComparaisonMandatsPage() {
                     className="mt-1 h-9 w-32"
                   />
                 </label>
-                <Button size="sm" type="submit">
+                <Button size="sm" type="submit" variant="outline">
                   Enregistrer
                 </Button>
               </form>
             ) : null}
 
-            <p className="text-xs text-muted-foreground">
-              Ce registre est partagé avec l&apos;analyse d&apos;alignement
-              stratégique du module Management : une même donnée, deux vues,
-              plutôt que deux copies qui finiraient par diverger.
-            </p>
           </CardContent>
         </Card>
       )}

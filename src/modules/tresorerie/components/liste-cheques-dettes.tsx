@@ -1,15 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Pencil, Trash2, X } from "lucide-react";
+import { Archive, Paperclip, Pencil } from "lucide-react";
 import {
   majStatutChequeOuDette,
   modifierChequeOuDette,
   supprimerChequeOuDette,
 } from "@/modules/tresorerie/actions/registres";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import {
+  PiecesRegistre,
+  type PieceVue,
+} from "@/modules/tresorerie/components/pieces-registre";
+import {
+  BoutonsCorrection,
+  PanneauPieces,
+} from "@/modules/tresorerie/components/ligne-registre";
+import { DataTable, type ColonneTable } from "@/components/ui/data-table";
+import { BoutonSupprimer } from "@/components/ui/bouton-supprimer";
 import { Input } from "@/components/ui/input";
+import { dt } from "@/lib/montants";
 
 /**
  * Registre des chèques et dettes — une ligne par engagement.
@@ -18,11 +27,6 @@ import { Input } from "@/components/ui/input";
  * chèque mal saisi ou une échéance décalée obligeait à créer une seconde
  * ligne pour le même engagement, et le registre comptait double.
  */
-
-import {
-  PiecesRegistre,
-  type PieceVue,
-} from "@/modules/tresorerie/components/pieces-registre";
 
 export type LigneChequeDette = {
   id: string;
@@ -45,8 +49,19 @@ type Options = {
   libellesStatut: Record<string, string>;
 };
 
+type Ouverture = { id: string; mode: "corriger" | "pieces" } | null;
+
 const CHAMP =
   "h-8 rounded-md border border-border bg-card px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const ICONE =
+  "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+
+const COULEUR_STATUT: Record<string, string> = {
+  EN_COURS: "text-warning",
+  SOLDE: "text-success",
+  ANNULE: "text-muted-foreground",
+};
 
 export function ListeChequesDettes({
   lignes,
@@ -57,209 +72,275 @@ export function ListeChequesDettes({
   options: Options;
   peutEcrire: boolean;
 }) {
-  const [enEdition, setEnEdition] = useState<string | null>(null);
+  const [ouvert, setOuvert] = useState<Ouverture>(null);
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+
+  const colonnes: ColonneTable<LigneChequeDette>[] = [
+    {
+      cle: "type",
+      libelle: "Type",
+      rendu: (l) => (
+        <span className="block truncate text-xs text-muted-foreground">
+          {options.libellesType[l.type]}
+        </span>
+      ),
+      valeurTri: (l) => l.type,
+      valeurCsv: (l) => options.libellesType[l.type],
+      className: "w-28",
+    },
+    {
+      cle: "tiers",
+      libelle: "Tiers",
+      rendu: (l) => (
+        <span className="block truncate font-medium" title={[l.tiers, `émis le ${l.dateEmission}`, l.reference && `réf. ${l.reference}`].filter(Boolean).join(" · ")}>
+          {l.tiers}
+        </span>
+      ),
+      valeurTri: (l) => l.tiers,
+      valeurCsv: (l) => l.tiers,
+    },
+    {
+      cle: "emission",
+      libelle: "Émission",
+      rendu: (l) => <span className="whitespace-nowrap text-[13px] tabular-nums">{l.dateEmission}</span>,
+      valeurTri: (l) => l.dateEmissionISO,
+      valeurCsv: (l) => l.dateEmissionISO,
+      exportSeulement: true,
+    },
+    {
+      cle: "echeance",
+      libelle: "Échéance",
+      rendu: (l) => (
+        <span
+          className={`whitespace-nowrap text-[13px] tabular-nums ${
+            l.statut === "EN_COURS" && l.dateEcheanceISO && l.dateEcheanceISO < aujourdhui
+              ? "text-danger"
+              : ""
+          }`}
+        >
+          {l.dateEcheance || "—"}
+        </span>
+      ),
+      valeurTri: (l) => l.dateEcheanceISO || "9999",
+      valeurCsv: (l) => l.dateEcheanceISO,
+      className: "w-32",
+    },
+    {
+      cle: "montant",
+      libelle: "Montant",
+      alignement: "droite",
+      rendu: (l) => <span className="whitespace-nowrap tabular-nums">{dt(l.montant)}</span>,
+      valeurTri: (l) => l.montant,
+      valeurCsv: (l) => l.montant.toFixed(3),
+      className: "w-32",
+    },
+    {
+      cle: "statut",
+      libelle: "Statut",
+      rendu: (l) =>
+        peutEcrire ? (
+          <form key={`${l.id}-${l.statut}`} action={majStatutChequeOuDette}>
+            <input type="hidden" name="ligneId" value={l.id} />
+            <select
+              name="statut"
+              defaultValue={l.statut}
+              onChange={(e) => e.currentTarget.form?.requestSubmit()}
+              aria-label={`Statut de ${l.tiers}`}
+              className={`h-7 rounded-md border border-transparent bg-transparent px-1 text-xs hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${COULEUR_STATUT[l.statut] ?? ""}`}
+            >
+              {options.statuts.map((st) => (
+                <option key={st} value={st}>
+                  {options.libellesStatut[st]}
+                </option>
+              ))}
+            </select>
+          </form>
+        ) : (
+          <span className={`text-xs ${COULEUR_STATUT[l.statut] ?? ""}`}>
+            {options.libellesStatut[l.statut]}
+          </span>
+        ),
+      valeurTri: (l) => l.statut,
+      valeurCsv: (l) => options.libellesStatut[l.statut],
+      className: "w-28",
+    },
+    {
+      cle: "pieces",
+      libelle: "Pièces",
+      rendu: (l) => (
+        <button
+          type="button"
+          onClick={() => setOuvert({ id: l.id, mode: "pieces" })}
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Paperclip size={13} aria-hidden />
+          {l.pieces.length || "Ajouter"}
+        </button>
+      ),
+      valeurTri: (l) => l.pieces.length,
+      valeurCsv: (l) => l.pieces.length,
+      className: "w-28",
+    },
+  ];
 
   return (
-    <>
-      {lignes.map((l) =>
-        enEdition === l.id ? (
-          <div
-            key={l.id}
-            className="rounded-md border border-border bg-muted/40 p-3 text-sm"
-          >
-            <form
-              action={async (donnees) => {
-                await modifierChequeOuDette(donnees);
-                setEnEdition(null);
-              }}
-              className="flex flex-wrap items-center gap-2"
-            >
-              <input type="hidden" name="ligneId" value={l.id} />
-              <select
-                name="type"
-                defaultValue={l.type}
-                className={CHAMP}
-                aria-label="Type d'engagement"
-              >
-                {options.types.map((t) => (
-                  <option key={t} value={t}>
-                    {options.libellesType[t]}
-                  </option>
-                ))}
-              </select>
-              <Input
-                name="tiers"
-                defaultValue={l.tiers}
-                required
-                minLength={2}
-                placeholder="Tiers"
-                className="h-8 w-44 text-xs"
-                aria-label="Tiers"
-              />
-              <Input
-                name="montant"
-                type="number"
-                min={0.01}
-                step="0.001"
-                defaultValue={l.montant}
-                required
-                className="h-8 w-28 text-right text-xs"
-                aria-label="Montant"
-              />
-              <Input
-                name="dateEmission"
-                type="date"
-                defaultValue={l.dateEmissionISO}
-                required
-                className="h-8 w-36 text-xs"
-                aria-label="Date d'émission"
-              />
-              <Input
-                name="dateEcheance"
-                type="date"
-                defaultValue={l.dateEcheanceISO}
-                className="h-8 w-36 text-xs"
-                aria-label="Échéance"
-              />
-              <select
-                name="statut"
-                defaultValue={l.statut}
-                className={CHAMP}
-                aria-label="Statut"
-              >
-                {options.statuts.map((st) => (
-                  <option key={st} value={st}>
-                    {options.libellesStatut[st]}
-                  </option>
-                ))}
-              </select>
-              <Input
-                name="reference"
-                defaultValue={l.reference}
-                placeholder="Référence"
-                className="h-8 w-40 text-xs"
-                aria-label="Référence"
-              />
-              <button
-                type="submit"
-                title="Enregistrer la correction"
-                aria-label="Enregistrer la correction"
-                className="rounded p-1.5 text-success hover:bg-success/10"
-              >
-                <Check size={15} />
-              </button>
-              <button
-                type="button"
-                title="Annuler"
-                aria-label="Annuler la correction"
-                onClick={() => setEnEdition(null)}
-                className="rounded p-1.5 text-muted-foreground hover:bg-muted"
-              >
-                <X size={15} />
-              </button>
-            </form>
-          </div>
-        ) : (
-          <div
-            key={l.id}
-            className="group rounded-md border border-border p-3 text-sm"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline">{options.libellesType[l.type]}</Badge>
-              <span className="font-medium">{l.tiers}</span>
-              <span className="text-xs text-muted-foreground">
-                {l.montant.toLocaleString("fr-FR")} DT
-              </span>
-              <Badge
-                variant={
-                  l.statut === "SOLDE"
-                    ? "success"
-                    : l.statut === "ANNULE"
-                      ? "muted"
-                      : "warning"
-                }
-              >
-                {options.libellesStatut[l.statut]}
-              </Badge>
-              {peutEcrire ? (
-                <div className="ml-auto flex items-center gap-0.5 opacity-40 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                  <button
-                    type="button"
-                    title="Corriger cette ligne"
-                    aria-label={`Corriger la ligne de ${l.tiers}`}
-                    onClick={() => setEnEdition(l.id)}
-                    className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <form
-                    action={supprimerChequeOuDette}
-                    onSubmit={(e) => {
-                      if (
-                        !window.confirm(
-                          `Supprimer « ${l.tiers} — ${l.montant} DT » du registre ?\n\nLa ligne part à la corbeille de la trésorerie et reste restaurable 30 jours.`
-                        )
-                      ) {
-                        e.preventDefault();
-                      }
-                    }}
-                  >
-                    <input type="hidden" name="ligneId" value={l.id} />
-                    <button
-                      type="submit"
-                      title="Supprimer cette ligne"
-                      aria-label={`Supprimer la ligne de ${l.tiers}`}
-                      className="rounded p-1.5 text-danger hover:bg-danger/10"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </form>
-                </div>
-              ) : null}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Émis le {l.dateEmission}
-              {l.dateEcheance ? ` · échéance ${l.dateEcheance}` : ""}
-              {l.reference ? ` · réf. ${l.reference}` : ""}
-            </p>
-            {peutEcrire && l.statut === "EN_COURS" ? (
-              <form
-                action={majStatutChequeOuDette}
-                className="mt-2 flex items-center gap-2"
-              >
-                <input type="hidden" name="ligneId" value={l.id} />
-                <select
-                  name="statut"
-                  aria-label={`Statut de ${l.tiers}`}
-                  className="h-7 rounded-md border border-border bg-card px-2 text-xs"
-                >
-                  {options.statuts.map((st) => (
-                    <option key={st} value={st}>
-                      {options.libellesStatut[st]}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  type="submit"
-                  className="h-7 text-xs"
-                >
-                  Mettre à jour
-                </Button>
-              </form>
-            ) : null}
-            {/* Reconnaissance de dette, talon du chèque, échéancier signé :
-                une dette sans sa pièce ne s'oppose à personne. */}
-            <PiecesRegistre
-              registre="cheques-dettes"
-              ligneId={l.id}
-              pieces={l.pieces}
-              peutEcrire={peutEcrire}
-            />
-          </div>
-        )
+    <DataTable
+      lignes={lignes}
+      cleLigne={(l) => l.id}
+      colonnes={colonnes}
+      rechercheTexte={(l) => `${l.tiers} ${l.reference}`}
+      placeholderRecherche="Rechercher un tiers, une référence"
+      filtres={[
+        {
+          cle: "type",
+          libelle: "Type",
+          options: options.types.map((t) => ({ valeur: t, libelle: options.libellesType[t] })),
+          predicat: (l, v) => l.type === v,
+        },
+        {
+          cle: "statut",
+          libelle: "Statut",
+          options: options.statuts.map((st) => ({ valeur: st, libelle: options.libellesStatut[st] })),
+          predicat: (l, v) => l.statut === v,
+        },
+      ]}
+      triInitial={{ cle: "echeance", sens: 1 }}
+      exportCsv={{ nomFichier: "cheques-dettes" }}
+      icone={<Archive size={28} />}
+      titreVide="Aucune ligne"
+      resume={(filtrees) => (
+        <span className="tabular-nums">
+          En cours{" "}
+          {dt(filtrees.filter((l) => l.statut === "EN_COURS").reduce((s, l) => s + l.montant, 0))}
+        </span>
       )}
-    </>
+      edition={{
+        cle: ouvert?.id ?? null,
+        rendu: (l) =>
+          ouvert?.mode === "corriger" ? (
+            <FormulaireCorrection l={l} options={options} fermer={() => setOuvert(null)} />
+          ) : (
+            <PanneauPieces titre={l.tiers} fermer={() => setOuvert(null)}>
+              <PiecesRegistre
+                registre="cheques-dettes"
+                ligneId={l.id}
+                pieces={l.pieces}
+                peutEcrire={peutEcrire}
+              />
+            </PanneauPieces>
+          ),
+      }}
+      actionsEnColonne
+      actionsLigne={
+        peutEcrire
+          ? (l) => (
+              <>
+                <button
+                  type="button"
+                  title="Corriger"
+                  aria-label={`Corriger la ligne de ${l.tiers}`}
+                  onClick={() => setOuvert({ id: l.id, mode: "corriger" })}
+                  className={ICONE}
+                >
+                  <Pencil size={14} />
+                </button>
+                <BoutonSupprimer
+                  action={supprimerChequeOuDette}
+                  champs={{ ligneId: l.id }}
+                  objet={`la ligne ${l.tiers}`}
+                />
+              </>
+            )
+          : undefined
+      }
+    />
+  );
+}
+
+function FormulaireCorrection({
+  l,
+  options,
+  fermer,
+}: {
+  l: LigneChequeDette;
+  options: Options;
+  fermer: () => void;
+}) {
+  return (
+    <form
+      action={async (donnees) => {
+        await modifierChequeOuDette(donnees);
+        fermer();
+      }}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <input type="hidden" name="ligneId" value={l.id} />
+      <select
+        name="type"
+        defaultValue={l.type}
+        className={CHAMP}
+        aria-label="Type d'engagement"
+      >
+        {options.types.map((t) => (
+          <option key={t} value={t}>
+            {options.libellesType[t]}
+          </option>
+        ))}
+      </select>
+      <Input
+        name="tiers"
+        defaultValue={l.tiers}
+        required
+        minLength={2}
+        placeholder="Tiers"
+        className="h-8 w-44 text-xs"
+        aria-label="Tiers"
+      />
+      <Input
+        name="montant"
+        type="number"
+        min={0.01}
+        step="0.001"
+        defaultValue={l.montant}
+        required
+        className="h-8 w-28 text-right text-xs"
+        aria-label="Montant"
+      />
+      <Input
+        name="dateEmission"
+        type="date"
+        defaultValue={l.dateEmissionISO}
+        required
+        className="h-8 w-36 text-xs"
+        aria-label="Date d'émission"
+      />
+      <Input
+        name="dateEcheance"
+        type="date"
+        defaultValue={l.dateEcheanceISO}
+        className="h-8 w-36 text-xs"
+        aria-label="Échéance"
+      />
+      <select
+        name="statut"
+        defaultValue={l.statut}
+        className={CHAMP}
+        aria-label="Statut"
+      >
+        {options.statuts.map((st) => (
+          <option key={st} value={st}>
+            {options.libellesStatut[st]}
+          </option>
+        ))}
+      </select>
+      <Input
+        name="reference"
+        defaultValue={l.reference}
+        placeholder="Référence"
+        className="h-8 w-40 text-xs"
+        aria-label="Référence"
+      />
+      <BoutonsCorrection fermer={fermer} />
+    </form>
   );
 }

@@ -13,6 +13,7 @@ import {
   ReleveBancaireModel,
 } from "@/modules/tresorerie/models";
 import { LIBELLES_SENS } from "@/modules/tresorerie/services/caisse";
+import { dt } from "@/lib/montants";
 
 async function mandatActifRequis() {
   const mandat = await MandatModel.findOne({ statut: "ACTIF" });
@@ -57,7 +58,7 @@ export async function enregistrerReleveBancaire(formData: FormData) {
   await journaliser(session, {
     action: "tresorerie.releveBancaire",
     entite: "ReleveBancaire",
-    details: `Solde ${donnees.solde} DT au ${donnees.date.toLocaleDateString("fr-FR")}`,
+    details: `Solde ${dt(donnees.solde)} au ${donnees.date.toLocaleDateString("fr-FR")}`,
   });
   rafraichir();
 }
@@ -82,7 +83,7 @@ export async function supprimerReleveBancaire(formData: FormData) {
     action: "tresorerie.releveBancaire.supprimer",
     entite: "ReleveBancaire",
     entiteId: id,
-    details: `Solde ${releve.solde} DT au ${new Date(releve.date).toLocaleDateString("fr-FR")}`,
+    details: `Solde ${dt(releve.solde)} au ${new Date(releve.date).toLocaleDateString("fr-FR")}`,
   });
   rafraichir();
 }
@@ -103,7 +104,7 @@ export async function supprimerMouvementInterne(formData: FormData) {
   await mettreALaCorbeille({
     module: "tresorerie",
     type: "MOUVEMENT_INTERNE",
-    titre: `${LIBELLES_SENS[mouvement.sens as "RETRAIT"]} — ${mouvement.montant} DT`,
+    titre: `${LIBELLES_SENS[mouvement.sens as "RETRAIT"]} — ${dt(mouvement.montant)}`,
     description: `Du ${new Date(mouvement.date).toLocaleDateString("fr-FR")}${mouvement.reference ? ` · ${mouvement.reference}` : ""}`,
     donnees: mouvement,
     session,
@@ -114,7 +115,7 @@ export async function supprimerMouvementInterne(formData: FormData) {
     action: "tresorerie.mouvementInterne.supprimer",
     entite: "MouvementInterne",
     entiteId: id,
-    details: `${mouvement.sens} ${mouvement.montant} DT — mis à la corbeille`,
+    details: `${mouvement.sens} ${dt(mouvement.montant)} — mis à la corbeille`,
   });
   rafraichir();
   revalidatePath("/corbeille");

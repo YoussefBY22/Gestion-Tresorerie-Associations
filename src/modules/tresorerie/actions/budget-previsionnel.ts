@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Types } from "mongoose";
 import { z } from "zod";
+import { estUnPdf } from "@/lib/type-fichier";
 import { connectDb } from "@/lib/db";
 import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
@@ -26,6 +27,7 @@ import {
 import { enregistrerFichier } from "@/modules/documents/services/stockage";
 import { emettreDocument } from "@/modules/documents/services/emission";
 import { construireBudgetPrevisionnel } from "@/modules/documents/services/gabarits/budget-previsionnel";
+import { dt } from "@/lib/montants";
 
 /**
  * Budget prévisionnel du mandat.
@@ -101,7 +103,7 @@ export async function creerBudgetPrevisionnel(formData: FormData) {
   await journaliser(session, {
     action: "tresorerie.budget.creer",
     entite: "BudgetPrevisionnel",
-    details: `Exercice ${mandat.annee} — solde initial ${donnees.soldeInitial} DT`,
+    details: `Exercice ${mandat.annee} — solde initial ${dt(donnees.soldeInitial)}`,
   });
   revalidatePath("/tresorerie/budget");
   revalidatePath("/tresorerie");
@@ -140,7 +142,7 @@ export async function majParametresBudget(formData: FormData) {
   await journaliser(session, {
     action: "tresorerie.budget.parametres",
     entite: "BudgetPrevisionnel",
-    details: `Solde initial ${donnees.soldeInitial} DT, seuil ${donnees.seuilTresorerieMin} DT`,
+    details: `Solde initial ${dt(donnees.soldeInitial)}, seuil ${dt(donnees.seuilTresorerieMin)}`,
   });
   revalidatePath("/tresorerie/budget");
   revalidatePath("/tresorerie");
@@ -317,6 +319,9 @@ export async function deposerJustificatifLigne(formData: FormData) {
       }
     : null;
   const contenu = new Uint8Array(await fichier.arrayBuffer());
+  if (!estUnPdf(contenu)) {
+    throw new Error("Ce fichier n'est pas un PDF valide.");
+  }
   const { fichierId, tailleOctets } = await enregistrerFichier(
     fichier.name || `justificatif-${ligne.libelle}.pdf`,
     contenu,

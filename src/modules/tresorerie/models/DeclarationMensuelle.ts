@@ -46,6 +46,8 @@ const DeclarationMensuelleSchema = new Schema(
     clotureeParNom: { type: String, trim: true },
     depotLe: { type: Date },
     preuveRef: { type: String, trim: true },
+    /** Quittance de la recette des finances, photographiée (PDF). */
+    quittanceFichierId: { type: Schema.Types.ObjectId },
     /** Document PDF généré à la clôture. */
     document: { type: Schema.Types.ObjectId, ref: "Document" },
   },

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Types, type Model } from "mongoose";
 import { z } from "zod";
+import { estUnPdf } from "@/lib/type-fichier";
 import { connectDb } from "@/lib/db";
 import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
@@ -114,6 +115,9 @@ export async function deposerPieceRegistre(
 
   const nom = nomDePiece(champs.data.registre, fichier.name);
   const contenu = new Uint8Array(await fichier.arrayBuffer());
+  if (!estUnPdf(contenu)) {
+    return { ok: false, message: "Ce fichier n'est pas un PDF valide." };
+  }
   const { fichierId, tailleOctets } = await enregistrerFichier(nom, contenu, {
     contentType: "application/pdf",
     registre: champs.data.registre,

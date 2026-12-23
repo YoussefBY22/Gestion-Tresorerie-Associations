@@ -21,6 +21,7 @@ import {
   detailRetenue,
   verifierCertificat,
 } from "@/modules/tresorerie/services/certificat-ras";
+import { dt } from "@/lib/montants";
 
 /**
  * Certificat de retenue à la source.
@@ -163,15 +164,13 @@ export async function emettreCertificatRAS(
     action: "tresorerie.certificatRAS.emettre",
     entite: "FactureFournisseur",
     entiteId: String(facture._id),
-    details: `${reference} — ${facture.fournisseur}, retenue ${detail.retenue} DT sur ${facture.reference}`,
+    details: `${reference} — ${facture.fournisseur}, retenue ${dt(detail.retenue)} sur ${facture.reference}`,
   });
   revalider();
 
   return {
     ok: true,
-    message: `${reference} établi : ${detail.retenue
-      .toFixed(3)
-      .replace(".", ",")} DT retenus pour ${facture.fournisseur}. Remettez-lui la pièce, elle lui sert à imputer cette somme sur son impôt.`,
+    message: `${reference} établi : ${dt(detail.retenue)} retenus pour ${facture.fournisseur}. Remettez-lui la pièce, elle lui sert à imputer cette somme sur son impôt.`,
   };
 }
 

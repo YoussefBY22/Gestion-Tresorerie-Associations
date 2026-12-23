@@ -18,6 +18,7 @@ import {
   STATUTS_CHEQUE_DETTE,
   TYPES_CHEQUE_DETTE,
 } from "@/modules/tresorerie/models";
+import { dt } from "@/lib/montants";
 
 /**
  * Registres financiers (Fournisseurs, Dons, Chèques et dettes) — les
@@ -301,7 +302,7 @@ export async function supprimerDon(formData: FormData) {
 
   const objet =
     don.nature === "NUMERAIRE"
-      ? `${don.montant ?? 0} DT`
+      ? `${dt(don.montant ?? 0)}`
       : (don.descriptionNature ?? "don en nature");
 
   await mettreALaCorbeille({
@@ -358,7 +359,7 @@ export async function enregistrerChequeOuDette(formData: FormData) {
     action: "tresorerie.chequeOuDette.enregistrer",
     entite: "ChequeOuDette",
     entiteId: ligne._id.toString(),
-    details: `${donnees.type} — ${donnees.tiers} — ${donnees.montant} DT`,
+    details: `${donnees.type} — ${donnees.tiers} — ${dt(donnees.montant)}`,
   });
   revalidatePath("/tresorerie/registres/cheques-dettes");
 }
@@ -421,7 +422,7 @@ export async function modifierChequeOuDette(formData: FormData) {
   const ligne = await ChequeOuDetteModel.findById(donnees.ligneId);
   if (!ligne) throw new Error("Ligne introuvable.");
 
-  const avant = `${ligne.type} — ${ligne.tiers} — ${ligne.montant} DT (${ligne.statut})`;
+  const avant = `${ligne.type} — ${ligne.tiers} — ${dt(ligne.montant)} (${ligne.statut})`;
   ligne.set({
     type: donnees.type,
     tiers: donnees.tiers,
@@ -438,7 +439,7 @@ export async function modifierChequeOuDette(formData: FormData) {
     action: "tresorerie.chequeOuDette.modifier",
     entite: "ChequeOuDette",
     entiteId: donnees.ligneId,
-    details: `${avant} → ${donnees.type} — ${donnees.tiers} — ${donnees.montant} DT (${donnees.statut})`,
+    details: `${avant} → ${donnees.type} — ${donnees.tiers} — ${dt(donnees.montant)} (${donnees.statut})`,
   });
   revalidatePath("/tresorerie/registres/cheques-dettes");
 }
@@ -454,7 +455,7 @@ export async function supprimerChequeOuDette(formData: FormData) {
   await mettreALaCorbeille({
     module: "tresorerie",
     type: "CHEQUE_DETTE",
-    titre: `${ligne.tiers} — ${ligne.montant} DT`,
+    titre: `${ligne.tiers} — ${dt(ligne.montant)}`,
     description: `${ligne.type} du ${new Date(ligne.dateEmission).toLocaleDateString("fr-FR")}${ligne.reference ? ` · ${ligne.reference}` : ""}`,
     donnees: ligne,
     session,
@@ -465,7 +466,7 @@ export async function supprimerChequeOuDette(formData: FormData) {
     action: "tresorerie.chequeOuDette.supprimer",
     entite: "ChequeOuDette",
     entiteId: ligneId,
-    details: `${ligne.type} — ${ligne.tiers} — ${ligne.montant} DT — mis à la corbeille`,
+    details: `${ligne.type} — ${ligne.tiers} — ${dt(ligne.montant)} — mis à la corbeille`,
   });
   revalidatePath("/tresorerie/registres/cheques-dettes");
   revalidatePath("/corbeille");

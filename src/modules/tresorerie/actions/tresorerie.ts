@@ -2,6 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { Types } from "mongoose";
+import { estUnPdf } from "@/lib/type-fichier";
+import { enregistrerFichier } from "@/modules/documents/services/stockage";
 import { connectDb } from "@/lib/db";
 import { exigerPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
@@ -32,6 +35,7 @@ import {
   etatFacturationProjet,
 } from "@/modules/tresorerie/services/facturation-projet";
 import { retirerCotisationsDuFlux } from "@/modules/tresorerie/services/suppression-cotisation";
+import { dt } from "@/lib/montants";
 
 async function mandatActifRequis() {
   const mandat = await MandatModel.findOne({ statut: "ACTIF" });
@@ -66,11 +70,28 @@ export async function saisirFlux(formData: FormData) {
     throw new Error("Catégorie budgétaire inconnue : ajoutez-la d'abord au budget.");
   }
 
+  // Pièce photographiée au moment de la saisie : rangée avec l'opération,
+  // elle tient lieu de justificatif (le réflexe « une opération = sa pièce »).
+  let piece: { pieceFichierId: Types.ObjectId; pieceNom: string } | null = null;
+  const fichier = formData.get("piece");
+  if (fichier instanceof File && fichier.size > 0) {
+    if (fichier.size > 5 * 1024 * 1024) throw new Error("Pièce trop volumineuse (5 Mo au plus).");
+    const contenu = new Uint8Array(await fichier.arrayBuffer());
+    if (!estUnPdf(contenu)) throw new Error("La pièce jointe n'est pas un PDF valide.");
+    const { fichierId } = await enregistrerFichier(fichier.name || "piece.pdf", contenu, {
+      contentType: "application/pdf",
+      usage: "piece-flux",
+    });
+    piece = { pieceFichierId: new Types.ObjectId(String(fichierId)), pieceNom: fichier.name || "piece.pdf" };
+  }
+
   // Sans choix explicite, l'avoir se déduit du mode de paiement : les
   // espèces passent par la caisse, tout le reste par la banque.
   await FluxTresorerieModel.create({
     mandat: mandat._id,
     ...donnees,
+    ...(piece ?? {}),
+    justificatifRef: donnees.justificatifRef || piece?.pieceNom,
     compte: donnees.compte ?? comptePourMode(donnees.modePaiement),
   });
 
@@ -83,8 +104,8 @@ export async function saisirFlux(formData: FormData) {
     await notifier(
       { roles: ["TRESORIER", "PRESIDENT", "SUPER_ADMIN"] },
       {
-        titre: `Trésorerie sous le seuil : ${solde.toLocaleString("fr-FR")} DT`,
-        message: `Le solde est passé sous le seuil d'alerte (${budget.seuilTresorerieMin} DT). Anticipez les tensions (EX-TRS-04).`,
+        titre: `Trésorerie sous le seuil : ${dt(solde)}`,
+        message: `Le solde est passé sous le seuil d'alerte (${dt(budget.seuilTresorerieMin)}). Anticipez les tensions (EX-TRS-04).`,
         lien: "/tresorerie",
         type: "alerte",
         critique: true,
@@ -96,7 +117,7 @@ export async function saisirFlux(formData: FormData) {
   await journaliser(session, {
     action: "tresorerie.saisirFlux",
     entite: "FluxTresorerie",
-    details: `${donnees.type} ${donnees.montant} DT — ${donnees.tiers} (${donnees.categorie})${donnees.justificatifRef ? "" : " ⚠ sans justificatif"}${alerte ? " ⚠ espèces au-delà du plafond légal" : ""}`,
+    details: `${donnees.type} ${dt(donnees.montant)} — ${donnees.tiers} (${donnees.categorie})${donnees.justificatifRef ? "" : " ⚠ sans justificatif"}${alerte ? " ⚠ espèces au-delà du plafond légal" : ""}`,
   });
   revalidatePath("/tresorerie");
   revalidatePath("/tresorerie/flux");
@@ -158,7 +179,7 @@ export async function modifierFlux(formData: FormData) {
     throw new Error("Catégorie budgétaire inconnue : ajoutez-la d'abord au budget.");
   }
 
-  const avant = `${flux.type} ${flux.montant} DT — ${flux.tiers} (${flux.categorie})`;
+  const avant = `${flux.type} ${dt(flux.montant)} — ${flux.tiers} (${flux.categorie})`;
   flux.set({
     ...donnees,
     compte: donnees.compte ?? comptePourMode(donnees.modePaiement),
@@ -169,7 +190,7 @@ export async function modifierFlux(formData: FormData) {
     action: "tresorerie.modifierFlux",
     entite: "FluxTresorerie",
     entiteId: fluxId,
-    details: `${avant} → ${donnees.type} ${donnees.montant} DT — ${donnees.tiers} (${donnees.categorie})${alerte ? " ⚠ espèces au-delà du plafond légal" : ""}`,
+    details: `${avant} → ${donnees.type} ${dt(donnees.montant)} — ${donnees.tiers} (${donnees.categorie})${alerte ? " ⚠ espèces au-delà du plafond légal" : ""}`,
   });
   revalidatePath("/tresorerie/flux");
   revalidatePath("/tresorerie/caisse");
@@ -197,7 +218,7 @@ export async function supprimerFlux(formData: FormData) {
   await mettreALaCorbeille({
     module: "tresorerie",
     type: "FLUX",
-    titre: `${flux.tiers} — ${flux.montant} DT`,
+    titre: `${flux.tiers} — ${dt(flux.montant)}`,
     description: `${flux.type === "ENCAISSEMENT" ? "Encaissement" : "Décaissement"} du ${new Date(flux.date).toLocaleDateString("fr-FR")} · ${flux.categorie}`,
     donnees: flux,
     session,
@@ -216,7 +237,7 @@ export async function supprimerFlux(formData: FormData) {
     action: "tresorerie.supprimerFlux",
     entite: "FluxTresorerie",
     entiteId: fluxId,
-    details: `${flux.type} ${flux.montant} DT — ${flux.tiers} — mis à la corbeille${cotisations.length ? ` (avec la cotisation de ${cotisations.join(", ")})` : ""}`,
+    details: `${flux.type} ${dt(flux.montant)} — ${flux.tiers} — mis à la corbeille${cotisations.length ? ` (avec la cotisation de ${cotisations.join(", ")})` : ""}`,
   });
   revalidatePath("/tresorerie/flux");
   revalidatePath("/tresorerie/caisse");
@@ -315,7 +336,7 @@ export async function creerFacture(
     action: "tresorerie.creerFacture",
     entite: "Facture",
     entiteId: facture._id.toString(),
-    details: `${facture.numero} — ${projet.nom} — ${donnees.montantHT} DT HT${
+    details: `${facture.numero} — ${projet.nom} — ${dt(donnees.montantHT)} HT${
       depassement ? " (au-delà du CA signé)" : ""
     }`,
   });
@@ -332,14 +353,10 @@ export async function creerFacture(
   return {
     ok: true,
     message: [
-      `${facture.numero} émise — ${projet.nom}, ${donnees.montantHT
-        .toFixed(3)
-        .replace(".", ",")} DT HT.`,
+      `${facture.numero} émise — ${projet.nom}, ${dt(donnees.montantHT)} HT.`,
       depassement,
       reste !== null && reste > 0
-        ? `Reste à facturer sur ce projet : ${reste
-            .toFixed(3)
-            .replace(".", ",")} DT HT.`
+        ? `Reste à facturer sur ce projet : ${dt(reste)} HT.`
         : null,
     ]
       .filter(Boolean)
@@ -381,7 +398,7 @@ export async function modifierFacture(formData: FormData) {
     );
   }
 
-  const avant = `${facture.montantHT} DT HT à ${facture.tauxTVA} %`;
+  const avant = `${dt(facture.montantHT)} HT à ${facture.tauxTVA} %`;
   facture.montantHT = donnees.montantHT;
   facture.tauxTVA = donnees.tauxTVA;
   facture.timbreFiscal = donnees.timbreFiscal;
@@ -392,7 +409,7 @@ export async function modifierFacture(formData: FormData) {
     action: "tresorerie.modifierFacture",
     entite: "Facture",
     entiteId: donnees.factureId,
-    details: `${facture.numero} : ${avant} → ${donnees.montantHT} DT HT à ${donnees.tauxTVA} %`,
+    details: `${facture.numero} : ${avant} → ${dt(donnees.montantHT)} HT à ${donnees.tauxTVA} %`,
   });
   revalidatePath("/tresorerie/factures");
 }
@@ -415,7 +432,7 @@ export async function supprimerFacture(formData: FormData) {
     module: "tresorerie",
     type: "FACTURE",
     titre: facture.numero,
-    description: `${facture.montantHT} DT HT · échéance du ${new Date(facture.echeance).toLocaleDateString("fr-FR")}`,
+    description: `${dt(facture.montantHT)} HT · échéance du ${new Date(facture.echeance).toLocaleDateString("fr-FR")}`,
     donnees: facture,
     session,
   });
@@ -447,8 +464,12 @@ export async function encaisserFacture(factureId: string, formData: FormData) {
 
   await connectDb();
   const facture = await FactureModel.findById(factureId).populate<{
-    projet: { nom: string };
-  }>("projet", "nom");
+    projet: { nom: string; client?: { organisation?: string } | null };
+  }>({
+    path: "projet",
+    select: "nom client",
+    populate: { path: "client", select: "organisation" },
+  });
   if (!facture) throw new Error("Facture introuvable.");
   if (facture.statut === "PAYEE") throw new Error("Facture déjà encaissée.");
 
@@ -461,16 +482,28 @@ export async function encaisserFacture(factureId: string, formData: FormData) {
 
   const mandat = await mandatActifRequis();
   const budget = await BudgetPrevisionnelModel.findOne({ mandat: mandat._id });
+  /*
+   * La catégorie d'un règlement de facture : une ligne de prestations si le
+   * budget en a une. Prendre la première ligne de recettes d'exploitation
+   * rangeait le paiement d'un client en « Cotisations » dès que cette ligne
+   * venait en tête — et faussait le suivi budgétaire des deux postes.
+   */
+  const recettes = (budget?.lignes ?? []).filter(
+    (l) => l.section === "RECETTES_EXPLOITATION"
+  );
   const categorie =
-    budget?.lignes.find((l) => l.section === "RECETTES_EXPLOITATION")?.libelle ??
-    "Projets";
+    recettes.find((l) => /prestation|factur|service|projet/i.test(l.libelle))?.libelle ??
+    recettes.find((l) => !/cotisation|don|subvention/i.test(l.libelle))?.libelle ??
+    recettes[0]?.libelle ??
+    "Prestations";
 
   await FluxTresorerieModel.create({
     mandat: mandat._id,
     type: "ENCAISSEMENT",
     montant: montantTTC,
     date: donnees.date,
-    tiers: facture.projet?.nom ?? "Client",
+    // Le tiers d'un encaissement est celui qui paie : le client, pas le projet.
+    tiers: facture.projet?.client?.organisation ?? facture.projet?.nom ?? "Client",
     modePaiement: donnees.modePaiement,
     categorie,
     justificatifRef: donnees.justificatifRef ?? facture.numero,
@@ -485,7 +518,7 @@ export async function encaisserFacture(factureId: string, formData: FormData) {
     action: "tresorerie.encaisserFacture",
     entite: "Facture",
     entiteId: factureId,
-    details: `${facture.numero} encaissée — ${montantTTC} DT TTC`,
+    details: `${facture.numero} encaissée — ${dt(montantTTC)} TTC`,
   });
   revalidatePath("/tresorerie/factures");
   revalidatePath("/tresorerie");

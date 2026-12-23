@@ -40,6 +40,8 @@ export {
   type DeclarationFiscale,
   TYPES_IMPOT,
   PERIODICITES,
+  LIBELLES_TYPE_IMPOT,
+  LIBELLES_PERIODICITE,
 } from "./Fiscalite";
 export {
   BienInventaireModel,
@@ -50,6 +52,7 @@ export {
   ETATS_BIEN,
   MOTIFS_MOUVEMENT,
   LIBELLES_MOTIF,
+  LIBELLES_ETAT_BIEN,
 } from "./Inventaire";
 export {
   MouvementInterneModel,

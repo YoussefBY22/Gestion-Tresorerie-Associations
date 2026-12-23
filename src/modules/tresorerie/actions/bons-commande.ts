@@ -17,6 +17,7 @@ import {
   totauxBonCommande,
   verifierBonCommande,
 } from "@/modules/tresorerie/services/bon-commande";
+import { dt } from "@/lib/montants";
 
 /**
  * Bons de commande — l'engagement d'une dépense avant qu'elle n'arrive.
@@ -158,7 +159,7 @@ export async function emettreBonCommande(
     action: "tresorerie.bonCommande.emettre",
     entite: "BonCommande",
     entiteId: String(bon._id),
-    details: `${reference} — ${donnees.fournisseur}, ${totaux.totalTTC} DT TTC engagés${
+    details: `${reference} — ${donnees.fournisseur}, ${dt(totaux.totalTTC)} TTC engagés${
       donnees.sectionBudget ? ` (${donnees.sectionBudget})` : ""
     }`,
   });
@@ -166,9 +167,7 @@ export async function emettreBonCommande(
 
   return {
     ok: true,
-    message: `${reference} émis : ${totaux.totalTTC
-      .toFixed(3)
-      .replace(".", ",")} DT TTC engagés auprès de ${donnees.fournisseur}. Le montant reste engagé jusqu'à la réception.`,
+    message: `${reference} émis : ${dt(totaux.totalTTC)} TTC engagés auprès de ${donnees.fournisseur}. Le montant reste engagé jusqu'à la réception.`,
   };
 }
 

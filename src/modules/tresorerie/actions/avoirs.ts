@@ -14,6 +14,7 @@ import {
   resteACrediter,
   verifierAvoir,
 } from "@/modules/tresorerie/services/avoir";
+import { dt } from "@/lib/montants";
 
 /**
  * Émission d'une facture d'avoir.
@@ -141,7 +142,7 @@ export async function emettreAvoir(formData: FormData): Promise<ResultatAvoir> {
     action: "tresorerie.avoir.emettre",
     entite: "Avoir",
     entiteId: String(avoir._id),
-    details: `${reference} sur ${facture.numero} — ${donnees.montantHT} DT HT${
+    details: `${reference} sur ${facture.numero} — ${dt(donnees.montantHT)} HT${
       total ? " (annulation totale)" : " (réduction partielle)"
     }`,
   });
@@ -151,7 +152,7 @@ export async function emettreAvoir(formData: FormData): Promise<ResultatAvoir> {
     ok: true,
     message: total
       ? `${reference} émis : la facture ${facture.numero} est entièrement annulée.`
-      : `${reference} émis : ${donnees.montantHT} DT HT déduits de ${facture.numero}.`,
+      : `${reference} émis : ${dt(donnees.montantHT)} HT déduits de ${facture.numero}.`,
   };
 }
 
