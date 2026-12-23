@@ -22,6 +22,10 @@ export type Intention =
   | { type: "client"; nom: string }
   | { type: "declaration"; mois: string }
   | { type: "cotisations" }
+  | { type: "dons" }
+  | { type: "cheques" }
+  | { type: "echeances" }
+  | { type: "dernieres-operations" }
   | { type: "creer-facture"; projetId: string | null; projet: string | null; montantHT: number | null }
   | { type: "saisir-depense"; montant: number | null; tiers: string; categorie: string | null }
   | { type: "aide"; reponse: AideTrouvee | null };
@@ -154,6 +158,16 @@ export const AIDE: FicheAide[] = [
   { question: "Comment déclarer les salaires et le FOPROLOS ?", reponse: "Déclarations › « Salaires et autres lignes » : retenue sur salaires (IRPP), contribution sociale de solidarité, FOPROLOS (1 % des salaires bruts), TFP. Chaque ligne s'ajoute au montant à verser et figure sur le document.", lien: "/tresorerie/declaration", mots: "salaires salarie employe paie foprolos tfp css irpp employeur payroll salary" },
   { question: "Comment saisir une facture reçue dont je n'ai que le TTC ?", reponse: "Dans « Enregistrer une facture reçue », le champ « Vous avez le TTC ? » calcule le HT d'après le taux, le timbre et les autres taxes. Si la facture a plusieurs taux, renseignez aussi « TVA de la facture ».", lien: "/tresorerie/declaration", mots: "ttc hors taxe calculer ht facture recue montant toutes taxes" },
   { question: "Qu'est-ce que le prorata de TVA ?", reponse: "Un assujetti partiel (code TVA « P » du matricule) ne déduit qu'une part de la TVA : Administration › Paramétrage › « Prorata de déduction de TVA (%) », d'après le chiffre d'affaires taxable de l'an passé.", lien: "/admin/parametrage", mots: "prorata assujetti partiel deduction pourcentage tva partielle" },
+  { question: "Comment ajouter un fournisseur ?", reponse: "Registres › Registre des fournisseurs : nom, matricule fiscal (vérifié avant tout engagement), nature de la prestation et évaluation.", lien: "/tresorerie/registres/fournisseurs", mots: "fournisseur prestataire ajouter registre matricule supplier vendor" },
+  { question: "Comment enregistrer un don ?", reponse: "Registres › Registre des aides, dons, donations et legs : donateur (avec CIN), nature (numéraire ou en nature), origine (publique ou privée, nationale ou étrangère), montant. Le reçu de don se génère ensuite.", lien: "/tresorerie/registres/dons", mots: "don donation legs aide donateur enregistrer registre donation gift" },
+  { question: "Comment suivre les chèques et les dettes ?", reponse: "Registres › Registre des chèques et dettes : chèques émis ou reçus en circulation, dettes et pénalités, avec échéance ; marquez-les soldés une fois réglés.", lien: "/tresorerie/registres/cheques-dettes", mots: "cheque dette circulation penalite emis recu suivre check debt" },
+  { question: "Comment gérer l'inventaire et les amortissements ?", reponse: "Inventaire : chaque bien (ordinateur, mobilier…) avec sa valeur, sa date d'achat et sa durée ; l'amortissement annuel se calcule seul.", lien: "/tresorerie/inventaire", mots: "inventaire amortissement amortir bien materiel ordinateur mobilier immobilisation asset depreciation" },
+  { question: "Comment faire un bon de commande ?", reponse: "Facturation › Bons de commande : fournisseur, lignes et montant ; le bon numéroté s'imprime en PDF.", lien: "/tresorerie/bons-commande", mots: "bon commande achat commander purchase order" },
+  { question: "Où sont les éléments supprimés ?", reponse: "La corbeille (icône en bas de la barre latérale) garde tout ce qui est supprimé pendant 30 jours ; un clic le restaure.", lien: "/corbeille", mots: "supprime supprimer corbeille restaurer efface poubelle deleted trash restore" },
+  { question: "Qui a modifié quoi ?", reponse: "Le journal d'activité (icône en bas de la barre latérale) trace chaque écriture : qui, quoi, quand.", lien: "/journal", mots: "journal activite historique trace qui modifie audit log modification" },
+  { question: "Comment ajouter un utilisateur ?", reponse: "Administration › Comptes : créez le compte (administrateur, trésorier ou lecteur) ; la personne change son mot de passe dans Mon compte à la première connexion.", lien: "/admin/utilisateurs", mots: "utilisateur compte ajouter role lecteur tresorier administrateur acces user account" },
+  { question: "Quels sont nos points forts ?", reponse: "Statistiques : répartition des recettes et des dépenses, points forts et points de vigilance de l'exercice, évolution du solde.", lien: "/tresorerie/statistiques", mots: "statistiques points forts vigilance analyse repartition graphique stats" },
+  { question: "Comment suivre les échéances fiscales ?", reponse: "Fiscalité › Échéances : le calendrier des obligations (TVA, retenues, déclaration d'employeur avant le 30 avril), avec rappels à J-7.", lien: "/tresorerie/fiscalite", mots: "echeance calendrier rappel obligation fiscale date limite deadline" },
   { question: "Comment faire un rapport financier ?", reponse: "Caisse et banque › « Rapport financier » : choisissez le mois de début et de fin (un trimestre calme tient en un seul rapport), un titre si vous voulez, puis « Générer le rapport ». Il contient les soldes, les graphiques réalisé / prévu et le suivi du budget ; il est rangé dans Documents.", lien: "/tresorerie/caisse", mots: "rapport financier mensuel trimestriel periode generer graphique report monthly quarterly" },
   { question: "Comment modifier un rapport dans Word ?", reponse: "Documents : sur la ligne du rapport, « Word » télécharge une version .docx à retoucher (constats, pistes d'amélioration), à ouvrir dans Word, LibreOffice ou Google Docs.", lien: "/documents", mots: "word docx modifier retoucher editer rapport export edit google docs" },
   { question: "Comment déposer un rapport déjà rédigé ?", reponse: "Caisse et banque › « Rapport financier » › « Ou déposer un rapport déjà rédigé » : période, titre et fichier PDF ou Word. Il rejoint la bibliothèque des documents.", lien: "/tresorerie/caisse", mots: "deposer televerser importer rapport existant upload pdf word" },
@@ -212,6 +226,10 @@ export function comprendre(question: string, c: ContexteAssistant): Intention {
   if (A(/\bcomment\b|\bhow (do|can|to)\b|\bou trouver\b|\bwhere\b/, q)) {
     return { type: "aide", reponse: chercherAide(question) };
   }
+  if (A(/\b(dernieres? operations?|dernieres? (transactions?|mouvements?|ecritures?)|last (transactions?|operations?)|recent transactions?)\b/, q)) return { type: "dernieres-operations" };
+  if (A(/\b(dons?|donateurs?|donations?|legs|donors?)\b/, q)) return { type: "dons" };
+  if (A(/\b(cheques?|dettes?|checks?|debts?)\b/, q)) return { type: "cheques" };
+  if (A(/\b(echeances?|echeancier|deadline|due dates?|a cloturer|prochaine declaration|date limite|calendrier fiscal)\b/, q)) return { type: "echeances" };
   if (A(/\b(impayee?s?|non payee?s?|a encaisser|en retard|qui nous doit|creances?|unpaid|overdue|outstanding|owe)\b/, q)) return { type: "impayees" };
   if (A(/\b(a envoyer|pas envoyee?s?|sans pdf|to send|not sent)\b/, q)) return { type: "a-envoyer" };
   if (A(/\b(declaration|tva a payer|a verser|impots? du mois|tax return|vat)\b/, q)) return { type: "declaration", mois: moisOuCourant };

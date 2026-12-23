@@ -7,7 +7,7 @@ import { can } from "@/modules/core/rbac";
 import { MandatModel } from "@/modules/core/models";
 import { ClientModel, CotisationModel, ProjetModel } from "@/modules/base/models";
 import { DocumentModel } from "@/modules/documents/models";
-import { AvoirModel, BudgetPrevisionnelModel, FactureModel, FicheClientModel, FluxTresorerieModel } from "@/modules/tresorerie/models";
+import { AvoirModel, BudgetPrevisionnelModel, ChequeOuDetteModel, DeclarationMensuelleModel, DonModel, FactureModel, FicheClientModel, FluxTresorerieModel } from "@/modules/tresorerie/models";
 import { calculerDeclarationDuMois, soldesActuels } from "@/modules/tresorerie/actions/fiscal";
 import { comprendre, langue as devinerLangue, type Langue } from "@/modules/tresorerie/services/assistant";
 import { libelleMois, netAPayerFacture } from "@/modules/tresorerie/services/fiscal";
@@ -43,7 +43,7 @@ export async function repondreAssistant(question: string): Promise<ReponseAssist
       : libelleMois(m);
 
   await connectDb();
-  const mandat = await MandatModel.findOne({ statut: "ACTIF" }).select("_id annee").lean();
+  const mandat = await MandatModel.findOne({ statut: "ACTIF" }).select("_id annee debut").lean();
   if (!mandat) return { texte: t("Aucun exercice actif.", "No active financial year."), langue: lg };
 
   const [clients, projets, budget] = await Promise.all([
@@ -185,6 +185,78 @@ export async function repondreAssistant(question: string): Promise<ReponseAssist
           `${payees.length} of ${cotisations.length} membership fees paid.`
         ),
         lien: { libelle: t("Registre des cotisations", "Membership register"), href: "/tresorerie/registres/cotisations" },
+        langue: lg,
+      };
+    }
+    case "dons": {
+      const dons = await DonModel.find({ mandat: mandat._id }).select("donateur montant nature origine").lean();
+      const total = dons.reduce((t, d) => t + (d.montant ?? 0), 0);
+      const etrangers = dons.filter((d) => String(d.origine ?? "").includes("ETRANG")).length;
+      return {
+        texte: t(`${dons.length} don${dons.length > 1 ? "s" : ""} sur l'exercice, ${dt(total)} au total.`, `${dons.length} donations this year, ${dt(total)} in total.`),
+        lignes: [
+          ...dons
+            .sort((a, b) => (b.montant ?? 0) - (a.montant ?? 0))
+            .slice(0, 5)
+            .map((d) => ({ libelle: d.donateur, valeur: d.montant ? dt(d.montant) : t("en nature", "in kind") })),
+          ...(etrangers ? [{ libelle: t("D'origine étrangère", "From abroad"), valeur: String(etrangers) }] : []),
+        ],
+        lien: { libelle: t("Registre des dons", "Donations register"), href: "/tresorerie/registres/dons" },
+        langue: lg,
+      };
+    }
+    case "cheques": {
+      const encours = await ChequeOuDetteModel.find({ mandat: mandat._id, statut: "EN_COURS" }).select("type tiers montant dateEcheance").sort({ dateEcheance: 1 }).lean();
+      return {
+        texte: t(
+          `${encours.length} chèque${encours.length > 1 ? "s" : ""} ou dette${encours.length > 1 ? "s" : ""} en cours, ${dt(encours.reduce((s, c) => s + c.montant, 0))}.`,
+          `${encours.length} cheques or debts outstanding.`
+        ),
+        lignes: encours.slice(0, 6).map((c) => ({
+          libelle: `${String(c.type).toLowerCase().replace(/_/g, " ")} · ${c.tiers}`,
+          valeur: `${dt(c.montant)}${c.dateEcheance ? ` · ${df.format(new Date(c.dateEcheance))}` : ""}`,
+        })),
+        lien: { libelle: t("Registre des chèques et dettes", "Cheques and debts"), href: "/tresorerie/registres/cheques-dettes" },
+        langue: lg,
+      };
+    }
+    case "echeances": {
+      // Mois échus non clôturés, puis la prochaine date limite (le 28 du mois suivant).
+      const declarations = await DeclarationMensuelleModel.find({ mandat: mandat._id }).select("mois statut").lean();
+      const closes = new Set(declarations.filter((x) => x.statut !== "BROUILLON").map((x) => x.mois));
+      const moisCourant = aujourdhui.slice(0, 7);
+      const aCloturer: string[] = [];
+      // Le 1er juillet à minuit en Tunisie est le 30 juin à 23 h UTC : +12 h.
+      const d0 = mandat.debut ? new Date(new Date(mandat.debut).getTime() + 12 * 3600 * 1000) : new Date(`${aujourdhui.slice(0, 4)}-01-01T00:00:00Z`);
+      const debut = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), 1));
+      for (let d = new Date(debut); ; d.setUTCMonth(d.getUTCMonth() + 1)) {
+        const m = d.toISOString().slice(0, 7);
+        if (m >= moisCourant) break;
+        if (!closes.has(m)) aCloturer.push(m);
+      }
+      const [a, mo] = moisCourant.split("-").map(Number);
+      const limite = new Date(Date.UTC(a, mo, 28));
+      return {
+        texte: aCloturer.length
+          ? t(`${aCloturer.length} mois échu${aCloturer.length > 1 ? "s" : ""} à clôturer, le plus ancien d'abord.`, `${aCloturer.length} past months to close, oldest first.`)
+          : t("Toutes les déclarations échues sont clôturées.", "All past tax returns are closed."),
+        lignes: [
+          ...aCloturer.slice(0, 6).map((m) => ({ libelle: nomMois(m), valeur: t("à clôturer", "to close") })),
+          { libelle: t(`Déclaration de ${nomMois(moisCourant)}`, `${nomMois(moisCourant)} return`), valeur: t(`avant le ${df.format(limite)}`, `by ${df.format(limite)}`) },
+        ],
+        lien: { libelle: t("Déclarations", "Tax returns"), href: "/tresorerie/declaration" },
+        langue: lg,
+      };
+    }
+    case "dernieres-operations": {
+      const flux = await FluxTresorerieModel.find({ mandat: mandat._id }).select("type montant tiers categorie date").sort({ date: -1, createdAt: -1 }).limit(6).lean();
+      return {
+        texte: t("Dernières opérations :", "Latest transactions:"),
+        lignes: flux.map((f) => ({
+          libelle: `${df.format(new Date(f.date))} · ${f.tiers}`,
+          valeur: `${f.type === "ENCAISSEMENT" ? "+" : "−"}${dt(f.montant)}`,
+        })),
+        lien: { libelle: t("Opérations", "Transactions"), href: "/tresorerie/flux" },
         langue: lg,
       };
     }

@@ -53,6 +53,10 @@ describe("intentions", () => {
     expect(t("Où en est le budget transport ?")).toEqual({ type: "budget", poste: "Transport" });
     expect(t("Combien d'adhérents ont payé leur cotisation ?")).toEqual({ type: "cotisations" });
     expect(t("Clinique Les Oliviers")).toEqual({ type: "client", nom: "Clinique Les Oliviers" });
+    expect(t("Combien de dons avons-nous reçus ?")).toEqual({ type: "dons" });
+    expect(t("Quels chèques sont en circulation ?")).toEqual({ type: "cheques" });
+    expect(t("Quelle est la prochaine échéance fiscale ?")).toEqual({ type: "echeances" });
+    expect(t("Quelles sont les dernières opérations ?")).toEqual({ type: "dernieres-operations" });
   });
 
   it("actions : une facture ou une dépense à confirmer", () => {
@@ -76,6 +80,15 @@ describe("intentions", () => {
     expect(chercherAide("Comment déclarer le FOPROLOS ?")?.question).toBe("Comment déclarer les salaires et le FOPROLOS ?");
     expect(chercherAide("j'ai que le TTC de la facture, comment faire ?")?.question).toBe("Comment saisir une facture reçue dont je n'ai que le TTC ?");
     expect(chercherAide("c'est quoi le prorata ?")?.lien).toBe("/admin/parametrage");
+    for (const [q, lien] of [
+      ["Comment ajouter un fournisseur ?", "/tresorerie/registres/fournisseurs"],
+      ["Comment amortir un ordinateur ?", "/tresorerie/inventaire"],
+      ["Comment faire un bon de commande ?", "/tresorerie/bons-commande"],
+      ["Où sont les éléments supprimés ?", "/corbeille"],
+      ["Qui a modifié quoi ?", "/journal"],
+      ["Comment ajouter un utilisateur ?", "/admin/utilisateurs"],
+      ["Quels sont nos points forts ?", "/tresorerie/statistiques"],
+    ]) expect(chercherAide(q)?.lien, q).toBe(lien);
     expect(chercherAide("comment modifier le rapport dans word")?.lien).toBe("/documents");
     expect(chercherAide("comment déposer un rapport déjà rédigé")?.question).toBe("Comment déposer un rapport déjà rédigé ?");
   });
