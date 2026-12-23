@@ -44,6 +44,7 @@ const SECTIONS_TRESORERIE: Section[] = [
 
   { code: "declarations", libelle: "Déclarations", href: "/tresorerie/declaration", icone: "FileSpreadsheet", section: "fiscalite", module: "tresorerie" },
   { code: "echeances", libelle: "Échéances", href: "/tresorerie/fiscalite", icone: "CalendarClock", section: "fiscalite", module: "tresorerie" },
+  { code: "veille", libelle: "Veille juridique", href: "/tresorerie/veille", icone: "Scale", section: "fiscalite", module: "tresorerie" },
 
   { code: "statistiques", libelle: "Statistiques", href: "/tresorerie/statistiques", icone: "BarChart3", section: "pilotage", module: "tresorerie" },
   { code: "rapports", libelle: "Rapports", href: "/tresorerie/documentation", icone: "FileBarChart", section: "pilotage", module: "tresorerie" },

@@ -42,6 +42,7 @@ const SANS_MANDAT: Record<string, string> = {
   CharteDocument: "Identité visuelle de la structure, valable d'un mandat à l'autre.",
   ModeleDocument: "Mise en page réutilisée par les mandats suivants.",
   Parametre: "Réglage de l'application : hors mandat par construction.",
+  VeilleArticle: "Article de presse repéré par la veille juridique : connaissance commune, pas une donnée comptable de l'exercice.",
   TypeRecu: "Famille de pièces, réutilisée d'un mandat à l'autre.",
   JournalActivite: "Piste d'audit horodatée, conservée en continu.",
   Fournisseur: "Carnet d'adresses : un fournisseur sert plusieurs mandats, son nom est unique.",

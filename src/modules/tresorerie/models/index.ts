@@ -85,3 +85,4 @@ export {
 export { TypeRecuModel, type TypeRecu } from "./TypeRecu";
 export { ReleveBancaireModel, type ReleveBancaire } from "./ReleveBancaire";
 export { FicheClientModel, type FicheClient } from "./FicheClient";
+export * from "./VeilleArticle";
