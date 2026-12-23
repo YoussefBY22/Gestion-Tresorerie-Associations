@@ -8,10 +8,11 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
 ![Tailwind](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![Vitest](https://img.shields.io/badge/602_tests-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/700%2B_tests-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
+![CI](https://img.shields.io/github/actions/workflow/status/YoussefBY22/Gestion-Tresorerie-Associations/ci.yml?branch=main&style=for-the-badge&label=CI)
 ![Licence](https://img.shields.io/badge/Licence-Tous_droits_r%C3%A9serv%C3%A9s-lightgrey?style=for-the-badge)
 
-<img src="docs/captures/01-tableau-de-bord.png" alt="Tableau de bord financier" width="900">
+<img src="docs/captures/01-vue-ensemble.png" alt="Vue d'ensemble : solde de trésorerie, courbe, factures à encaisser, budget des charges" width="900">
 
 </div>
 
@@ -36,49 +37,51 @@ Une association tunisienne ne tient pas ses comptes comme une entreprise : elle 
 
 ## 🌟 Points forts
 
-- **Déclaration fiscale mensuelle automatisée** : le trésorier saisit ses factures émises et reçues, l'application liquide la TVA, les timbres et la retenue à la source, puis **clôture et génère le document**.
-- **Éditeur de documents personnalisable** : factures, reçus, devis, avoirs et bons de commande se **posent à la souris**, avec des **champs préremplis** entre accolades (`{{client}}`, `{{reference}}`, `{{totalTTC}}`…) remplis à l'émission. L'aperçu est un **vrai PDF**, avec police embarquée.
-- **Import de modèles existants** : déposez un `.xlsx`, un `.pptx` ou un `.docx`, l'application en lit la mise en page et en fait un modèle retouchable.
-- **Gestion des reçus et des cotisations** : un encaissement donne droit à un reçu numéroté, la cotisation de chaque adhérent est suivie membre par membre, à jour ou en attente.
-- **Pilotage en continu** : solde de trésorerie réel (caisse et banque, le relevé bancaire fait foi), seuil d'alerte, budget prévisionnel mois par mois, suivi réel contre prévu, calendrier des échéances fiscales avec rappels à J-7.
-- **Pensée pour le téléphone** : application **installable** sur l'écran d'accueil, navigation en tiroir, et **scanner de pièces** — on photographie un reçu, il est redressé, blanchi et joint en PDF, **calculé sur l'appareil**.
-- **Lecture des factures fournisseurs** : une photo suffit, le texte est lu dans le navigateur (OCR) et préremplit la facture reçue de la déclaration.
-- **Relance en un clic** d'un client en retard, par e-mail ou WhatsApp pré-rédigés.
-- **Visite guidée** de chaque page, et une aide « ? » sur chaque notion.
-- **Sécurité et rôles** : administrateur, trésorier et lecteur (président, commissaire aux comptes), mots de passe hachés, essais de connexion limités, en-têtes de sécurité, et un **test automatique qui échoue si une action serveur n'est pas protégée** (voir [l'audit](docs/audit-securite.md)).
+- **Un assistant qui fait le travail, sans IA générative** : à l'écrit ou à la voix, en français ou en anglais. On lui pose une question (« combien à verser pour la déclaration de décembre ? », « qui ne nous a pas payé ? ») et il répond à partir des comptes ; on lui demande une saisie (« encaisse la facture F-007 », « on a payé 12 DT de taxi », « relance Medina », « fais le rapport d'octobre à décembre ») et il la prépare, à confirmer d'un clic.
+- **Déclaration fiscale mensuelle juste au millime** : TVA collectée et déductible (factures reçues et agios), crédit reporté, timbres, retenues à la source, salaires et FOPROLOS, prorata d'un assujetti partiel. Règles vérifiées par des tests, dont l'exercice de la formation de la Confédération tunisienne des junior-entreprises.
+- **Relevé bancaire en PDF ou en photo** : les relevés tunisiens (BIAT, STB, Amen…) sont lus sur l'appareil, rapprochés des opérations, et un contrôle « solde initial + opérations = solde final » signale toute ligne mal lue.
+- **Pièces scannées et factures lues par photo** : le reçu photographié est redressé et joint en PDF ; la facture fournisseur est lue par OCR (total recoupé avec le montant en toutes lettres) et préremplit la déclaration.
+- **Rapports financiers avec graphiques** : sur un mois ou une période choisie, réalisé contre prévu, dépassements en rouge, export Word modifiable.
+- **Registres légaux du décret-loi 2011-88** : clients, créances, cotisations, fournisseurs, chèques et dettes, aides, dons, donations et legs, reçus numérotés sans trou.
+- **Veille juridique** : les textes qui s'appliquent à l'association (déduits de son matricule fiscal) et les nouveautés repérées dans la presse, signalées dans les notifications.
+- **Pensée pour le téléphone** : installable sur l'écran d'accueil, mise en page vérifiée de 320 à 1440 px, visite guidée de chaque page, aide « ? » sur chaque notion.
+- **Éditeur de documents** : factures, reçus, devis et bons de commande se posent à la souris, avec champs préremplis ; import de modèles `.xlsx`, `.pptx` ou `.docx`.
+- **Sécurité et qualité** : rôles administrateur, trésorier et lecteur, essais de connexion limités, en-têtes de sécurité, branche principale protégée, CI (types, lint, tests, build), CodeQL et Dependabot ([l'audit](docs/audit-securite.md)).
 
 ## 🖼️ Captures
 
-**Tableau de bord financier** : solde réel, alertes, recettes et charges contre le budget.
+**L'assistant** : il répond à partir des comptes et prépare les saisies, à confirmer d'un clic.
 
-![Tableau de bord](docs/captures/01-tableau-de-bord.png)
+![Assistant](docs/captures/02-assistant.png)
 
-**Déclaration fiscale mensuelle** : TVA collectée et déductible, timbres, retenue à la source, factures reçues et certificats de retenue.
+**Déclaration mensuelle** : liquidation de la TVA, timbres, retenues, salaires ; le total à verser se recalcule à chaque saisie.
 
-![Déclaration mensuelle](docs/captures/09-declaration-mensuelle.png)
+![Déclaration mensuelle](docs/captures/03-declaration.png)
 
-**Éditeur de documents** : une facture personnalisable avec champs préremplis, blocs, tableau et totaux.
+**Relevé bancaire importé** : lu sur l'appareil, rapproché des opérations, soldes vérifiés.
 
-![Éditeur de facture](docs/captures/12-editeur-facture.png)
+![Relevé bancaire](docs/captures/07-releve-bancaire.png)
 
 <table>
   <tr>
-    <td width="50%"><b>Registre des dons</b> (décret-loi 2011-88)<br><img src="docs/captures/08-registre-des-dons.png"></td>
-    <td width="50%"><b>Factures et avoirs</b><br><img src="docs/captures/04-factures.png"></td>
+    <td width="50%"><b>Budget prévisionnel</b>, mois par mois<br><img src="docs/captures/04-budget.png"></td>
+    <td width="50%"><b>Factures</b>, relances et envoi du PDF<br><img src="docs/captures/05-factures.png"></td>
   </tr>
   <tr>
-    <td><b>Reçus numérotés</b><br><img src="docs/captures/05-recus.png"></td>
-    <td><b>Registre des cotisations</b><br><img src="docs/captures/07-cotisations.png"></td>
+    <td><b>Opérations</b> et pièces justificatives<br><img src="docs/captures/06-operations.png"></td>
+    <td><b>Statistiques</b> : d'où vient l'argent, où il va<br><img src="docs/captures/09-statistiques.png"></td>
   </tr>
   <tr>
-    <td><b>Budget prévisionnel</b><br><img src="docs/captures/02-budget.png"></td>
-    <td><b>Journal des flux</b><br><img src="docs/captures/03-flux.png"></td>
+    <td><b>Registres légaux</b> (décret-loi 2011-88)<br><img src="docs/captures/08-registres.png"></td>
+    <td><b>Veille juridique</b><br><img src="docs/captures/10-veille.png"></td>
   </tr>
   <tr>
-    <td><b>Registres légaux</b><br><img src="docs/captures/06-registres.png"></td>
-    <td><b>Catalogue des modèles de documents</b><br><img src="docs/captures/11-catalogue-modeles.png"></td>
+    <td><b>Rapport financier PDF</b> avec graphiques<br><img src="docs/captures/12-rapport-pdf.png"></td>
+    <td><b>Sur téléphone</b><br><img src="docs/captures/11-telephone.png" width="260"></td>
   </tr>
 </table>
+
+<p align="center"><img src="docs/captures/00-connexion.png" alt="Écran de connexion" width="640"></p>
 
 *Données de démonstration fictives (association, clients, donateurs et montants inventés).*
 
@@ -449,8 +452,6 @@ Elles ne sont pas décoratives : chacune vient d'un problème rencontré.
 - **Clôture d'exercice.** L'application sait ouvrir et archiver un exercice ;
   le report automatique des soldes d'un exercice sur le suivant reste à
   écrire.
-- **Rapprochement bancaire par import du relevé (CSV)** et **opérations
-  récurrentes** proposées chaque mois — voir [l'étude de l'existant](docs/etude-existant.html).
 - **Intégration de la plateforme TEJ** (retenue à la source) : exporter les
   retenues du mois au format attendu, à cadrer avec la documentation officielle.
 - **Facture électronique (TTN « El Fatoora »)** : obligatoire depuis 2026 pour
