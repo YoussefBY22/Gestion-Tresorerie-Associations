@@ -1,0 +1,264 @@
+"use server";
+
+import { z } from "zod";
+import { connectDb } from "@/lib/db";
+import { exigerModuleEtPermission } from "@/lib/autorisation";
+import { can } from "@/modules/core/rbac";
+import { MandatModel } from "@/modules/core/models";
+import { ClientModel, CotisationModel, ProjetModel } from "@/modules/base/models";
+import { DocumentModel } from "@/modules/documents/models";
+import { AvoirModel, BudgetPrevisionnelModel, FactureModel, FicheClientModel, FluxTresorerieModel } from "@/modules/tresorerie/models";
+import { calculerDeclarationDuMois, soldesActuels } from "@/modules/tresorerie/actions/fiscal";
+import { comprendre, langue as devinerLangue, type Langue } from "@/modules/tresorerie/services/assistant";
+import { libelleMois, netAPayerFacture } from "@/modules/tresorerie/services/fiscal";
+import { dt } from "@/lib/montants";
+
+export type ReponseAssistant = {
+  texte: string;
+  lignes?: { libelle: string; valeur: string }[];
+  lien?: { libelle: string; href: string };
+  confirmation?:
+    | { type: "facture"; projetId: string; projet: string; montantHT: number; echeance: string }
+    | { type: "depense"; montant: number; tiers: string; categorie: string };
+  langue: Langue;
+};
+
+const df = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+
+/**
+ * Répond à une question sur les données de l'association — **uniquement**
+ * l'exercice actif et avec les droits de la personne connectée. Aucune
+ * requête n'est fabriquée à partir du texte : la question choisit une
+ * intention parmi une liste fermée, et chaque intention a son calcul.
+ */
+export async function repondreAssistant(question: string): Promise<ReponseAssistant> {
+  const session = await exigerModuleEtPermission("tresorerie", "lire");
+  const texteQuestion = z.string().trim().min(1).max(300).parse(question);
+  const lg = devinerLangue(texteQuestion);
+  const t = (fr: string, en: string) => (lg === "en" ? en : fr);
+  // Le mois dans la langue de la question.
+  const nomMois = (m: string) =>
+    lg === "en"
+      ? new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-01T00:00:00Z`))
+      : libelleMois(m);
+
+  await connectDb();
+  const mandat = await MandatModel.findOne({ statut: "ACTIF" }).select("_id annee").lean();
+  if (!mandat) return { texte: t("Aucun exercice actif.", "No active financial year."), langue: lg };
+
+  const [clients, projets, budget] = await Promise.all([
+    ClientModel.find({}).select("organisation").lean(),
+    ProjetModel.find({}).select("nom client").lean(),
+    BudgetPrevisionnelModel.findOne({ mandat: mandat._id }).select("lignes").lean(),
+  ]);
+  const nomClient = new Map(clients.map((c) => [String(c._id), c.organisation ?? ""]));
+  const lignesBudget = (budget?.lignes ?? []).filter((l) => l.libelle);
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const intention = comprendre(texteQuestion, {
+    aujourdhui,
+    clients: clients.map((c) => c.organisation ?? "").filter(Boolean),
+    projets: projets.map((p) => ({ id: String(p._id), nom: p.nom, client: nomClient.get(String(p.client)) ?? "" })),
+    postesBudget: lignesBudget.map((l) => l.libelle as string),
+  });
+
+  const fluxDuMois = async (mois: string, type: "ENCAISSEMENT" | "DECAISSEMENT") => {
+    const debut = new Date(`${mois}-01T00:00:00.000Z`);
+    const fin = new Date(debut);
+    fin.setUTCMonth(fin.getUTCMonth() + 1);
+    return FluxTresorerieModel.find({ mandat: mandat._id, type, date: { $gte: debut, $lt: fin } }).select("montant categorie tiers").lean();
+  };
+
+  switch (intention.type) {
+    case "solde": {
+      const s = await soldesActuels(mandat._id);
+      return {
+        texte: t(`Trésorerie : ${dt(s.total)}.`, `Cash position: ${dt(s.total)}.`),
+        lignes: [
+          { libelle: t("Caisse", "Cash box"), valeur: dt(s.caisse) },
+          { libelle: t("Banque", "Bank"), valeur: dt(s.banque) },
+        ],
+        lien: { libelle: t("Caisse et banque", "Cash and bank"), href: "/tresorerie/caisse" },
+        langue: lg,
+      };
+    }
+    case "recettes":
+    case "depenses": {
+      const entree = intention.type === "recettes";
+      const flux = await fluxDuMois(intention.mois, entree ? "ENCAISSEMENT" : "DECAISSEMENT");
+      const total = flux.reduce((s, f) => s + f.montant, 0);
+      const parCategorie = new Map<string, number>();
+      for (const f of flux) parCategorie.set(f.categorie, (parCategorie.get(f.categorie) ?? 0) + f.montant);
+      const mois = nomMois(intention.mois);
+      return {
+        texte: entree
+          ? t(`Recettes de ${mois} : ${dt(total)} (${flux.length} opération${flux.length > 1 ? "s" : ""}).`, `Income for ${mois}: ${dt(total)} (${flux.length} transactions).`)
+          : t(`Dépenses de ${mois} : ${dt(total)} (${flux.length} opération${flux.length > 1 ? "s" : ""}).`, `Expenses for ${mois}: ${dt(total)} (${flux.length} transactions).`),
+        lignes: [...parCategorie.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([libelle, v]) => ({ libelle, valeur: dt(v) })),
+        lien: { libelle: t("Opérations", "Transactions"), href: "/tresorerie/flux" },
+        langue: lg,
+      };
+    }
+    case "impayees":
+    case "a-envoyer": {
+      const factures = await FactureModel.find({ mandat: mandat._id, statut: "EMISE" }).select("numero montantHT tauxTVA timbreFiscal echeance projet").lean();
+      const avoirs = await AvoirModel.find({ facture: { $in: factures.map((f) => f._id) } }).select("facture montantHT").lean();
+      const credite = new Map<string, number>();
+      for (const a of avoirs) credite.set(String(a.facture), (credite.get(String(a.facture)) ?? 0) + a.montantHT);
+      let liste = factures
+        .map((f) => ({ f, net: netAPayerFacture({ ...f, avoirsHT: credite.get(String(f._id)) ?? 0 }) }))
+        .filter((x) => x.net > 0);
+      if (intention.type === "a-envoyer") {
+        const pdfs = await DocumentModel.find({ modele: "FACTURE_CLIENT", objetType: "Facture", objetId: { $in: liste.map((x) => x.f._id) } }).select("objetId").lean();
+        const avecPdf = new Set(pdfs.map((d) => String(d.objetId)));
+        liste = liste.filter((x) => !avecPdf.has(String(x.f._id)));
+      }
+      const projetParId = new Map(projets.map((p) => [String(p._id), p]));
+      const total = liste.reduce((s, x) => s + x.net, 0);
+      return {
+        texte:
+          intention.type === "impayees"
+            ? t(`${liste.length} facture${liste.length > 1 ? "s" : ""} à encaisser, ${dt(total)} au total.`, `${liste.length} unpaid invoices, ${dt(total)} in total.`)
+            : t(`${liste.length} facture${liste.length > 1 ? "s" : ""} sans PDF produit, donc pas encore envoyée${liste.length > 1 ? "s" : ""}.`, `${liste.length} invoices have no PDF yet (not sent).`),
+        lignes: liste.slice(0, 8).map(({ f, net }) => {
+          const p = projetParId.get(String(f.projet));
+          const enRetard = new Date(f.echeance) < new Date();
+          return {
+            libelle: `${f.numero} · ${(p && nomClient.get(String(p.client))) || p?.nom || ""}`,
+            valeur: `${dt(net)}${enRetard ? t(" · en retard", " · overdue") : ` · ${df.format(new Date(f.echeance))}`}`,
+          };
+        }),
+        lien: { libelle: t("Factures", "Invoices"), href: "/tresorerie/factures" },
+        langue: lg,
+      };
+    }
+    case "declaration": {
+      const { declaration: d } = await calculerDeclarationDuMois(mandat._id, intention.mois);
+      return {
+        texte: t(`Déclaration de ${nomMois(intention.mois)} : ${dt(d.montantAPayer)} à verser.`, `${nomMois(intention.mois)} tax return: ${dt(d.montantAPayer)} to pay.`),
+        lignes: [
+          { libelle: t("TVA à payer", "VAT payable"), valeur: dt(d.tvaAPayer) },
+          ...(d.tvaAReporter ? [{ libelle: t("Crédit de TVA reporté", "VAT credit carried forward"), valeur: dt(-d.tvaAReporter) }] : []),
+          { libelle: t("Droit de timbre", "Stamp duty"), valeur: dt(d.emises.totalTimbres) },
+          { libelle: t("Retenues à la source", "Withholding tax"), valeur: dt(d.recues.totalRAS) },
+        ],
+        lien: { libelle: t("Déclarations", "Tax returns"), href: `/tresorerie/declaration?mois=${intention.mois}` },
+        langue: lg,
+      };
+    }
+    case "budget": {
+      const flux = await FluxTresorerieModel.find({ mandat: mandat._id }).select("type montant categorie").lean();
+      const lignes = lignesBudget
+        .filter((l) => !intention.poste || l.libelle === intention.poste)
+        .map((l) => {
+          const produit = String(l.section).startsWith("RECETTES");
+          const prevu = (l.valeursMensuelles ?? []).reduce((s: number, v: number) => s + (v ?? 0), 0);
+          const realise = flux.filter((f) => f.categorie === l.libelle && f.type === (produit ? "ENCAISSEMENT" : "DECAISSEMENT")).reduce((s, f) => s + f.montant, 0);
+          return { libelle: l.libelle as string, prevu, realise };
+        });
+      if (intention.poste && lignes[0]) {
+        const l = lignes[0];
+        const pc = l.prevu ? Math.round((l.realise / l.prevu) * 100) : 0;
+        return {
+          texte: t(`${l.libelle} : ${dt(l.realise)} réalisés sur ${dt(l.prevu)} prévus (${pc} %).`, `${l.libelle}: ${dt(l.realise)} spent of ${dt(l.prevu)} planned (${pc}%).`),
+          lien: { libelle: "Budget", href: "/tresorerie/budget" },
+          langue: lg,
+        };
+      }
+      const depassements = lignes.filter((l) => l.prevu > 0 && l.realise > l.prevu);
+      return {
+        texte: t(
+          `${lignes.length} postes au budget ; ${depassements.length} dépassé${depassements.length > 1 ? "s" : ""}.`,
+          `${lignes.length} budget lines; ${depassements.length} over budget.`
+        ),
+        lignes: (depassements.length ? depassements : lignes.slice(0, 5)).map((l) => ({ libelle: l.libelle, valeur: `${dt(l.realise)} / ${dt(l.prevu)}` })),
+        lien: { libelle: "Budget", href: "/tresorerie/budget" },
+        langue: lg,
+      };
+    }
+    case "cotisations": {
+      const cotisations = await CotisationModel.find({ mandat: mandat._id }).select("payee montant").lean();
+      const payees = cotisations.filter((x) => x.payee);
+      return {
+        texte: t(
+          `${payees.length} cotisation${payees.length > 1 ? "s" : ""} payée${payees.length > 1 ? "s" : ""} sur ${cotisations.length} (${dt(payees.reduce((s, x) => s + (x.montant ?? 0), 0))}).`,
+          `${payees.length} of ${cotisations.length} membership fees paid.`
+        ),
+        lien: { libelle: t("Registre des cotisations", "Membership register"), href: "/tresorerie/registres/cotisations" },
+        langue: lg,
+      };
+    }
+    case "client": {
+      const client = clients.find((c) => c.organisation === intention.nom);
+      const sesProjets = projets.filter((p) => String(p.client) === String(client?._id));
+      const [fiches, factures] = await Promise.all([
+        FicheClientModel.find({ projet: { $in: sesProjets.map((p) => p._id) } }).select("contact email telephone").lean(),
+        FactureModel.find({ mandat: mandat._id, projet: { $in: sesProjets.map((p) => p._id) } }).select("montantHT tauxTVA timbreFiscal statut").lean(),
+      ]);
+      const fiche = fiches[0];
+      // Net à payer après avoirs : une facture annulée n'est plus due.
+      const avoirsClient = await AvoirModel.find({ facture: { $in: factures.map((f) => f._id) } }).select("facture montantHT").lean();
+      const crediteClient = new Map<string, number>();
+      for (const a of avoirsClient) crediteClient.set(String(a.facture), (crediteClient.get(String(a.facture)) ?? 0) + a.montantHT);
+      const reste = factures
+        .filter((f) => f.statut === "EMISE")
+        .reduce((s, f) => s + netAPayerFacture({ ...f, avoirsHT: crediteClient.get(String(f._id)) ?? 0 }), 0);
+      return {
+        texte: `${intention.nom}`,
+        lignes: [
+          ...(fiche?.contact ? [{ libelle: t("Contact", "Contact"), valeur: fiche.contact }] : []),
+          ...(fiche?.email ? [{ libelle: "E-mail", valeur: fiche.email }] : []),
+          ...(fiche?.telephone ? [{ libelle: t("Téléphone", "Phone"), valeur: fiche.telephone }] : []),
+          { libelle: t("Affaires", "Projects"), valeur: String(sesProjets.length) },
+          { libelle: t("Factures de l'exercice", "Invoices this year"), valeur: String(factures.length) },
+          { libelle: t("Reste à encaisser", "Outstanding"), valeur: dt(reste) },
+        ],
+        lien: { libelle: t("Registre des clients", "Client register"), href: "/tresorerie/registres/clients" },
+        langue: lg,
+      };
+    }
+    case "creer-facture":
+    case "saisir-depense": {
+      if (!can(session.user.roles, "tresorerie", "ecrire")) {
+        return { texte: t("Votre compte peut consulter, pas saisir.", "Your account can read, not write."), langue: lg };
+      }
+      if (intention.type === "creer-facture") {
+        if (!intention.projetId || !intention.montantHT) {
+          return {
+            texte: t(
+              "Précisez l'affaire (ou le client) et le montant HT, par exemple : « facture de 1 000 DT pour l'étude de marché Delta ».",
+              "Please give the project (or client) and the amount, e.g. “invoice of 1000 for the Delta market study”."
+            ),
+            langue: lg,
+          };
+        }
+        const echeance = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+        return {
+          texte: t("Facture prête à émettre — vérifiez avant de confirmer :", "Invoice ready — check before confirming:"),
+          confirmation: { type: "facture", projetId: intention.projetId, projet: intention.projet ?? "", montantHT: intention.montantHT, echeance },
+          langue: lg,
+        };
+      }
+      if (!intention.montant) {
+        return { texte: t("Quel montant ? Par exemple : « dépense de 45 DT pour le transport ».", "What amount? E.g. “expense of 45 for transport”."), langue: lg };
+      }
+      const categorie = intention.categorie ?? lignesBudget.find((l) => !String(l.section).startsWith("RECETTES"))?.libelle ?? "Divers";
+      return {
+        texte: t("Dépense prête à enregistrer — vérifiez avant de confirmer :", "Expense ready — check before confirming:"),
+        confirmation: { type: "depense", montant: intention.montant, tiers: intention.tiers, categorie: categorie as string },
+        langue: lg,
+      };
+    }
+    case "aide": {
+      if (!intention.reponse) {
+        return {
+          texte: t(
+            "Je n'ai pas compris. Essayez : « Quel est notre solde ? », « Factures impayées », « Revenus de janvier », « Comment faire la déclaration ? »",
+            "I didn't understand. Try: “What is our balance?”, “Unpaid invoices”, “Income in January”, “How do I file the tax return?”"
+          ),
+          langue: lg,
+        };
+      }
+      return { texte: intention.reponse.reponse, lien: { libelle: t("Ouvrir la page", "Open the page"), href: intention.reponse.lien }, langue: lg };
+    }
+  }
+}

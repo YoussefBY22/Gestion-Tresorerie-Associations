@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { connectDb } from "@/lib/db";
 import { VisiteGuidee } from "@/modules/core/components/visite-guidee";
+import { Assistant } from "@/modules/tresorerie/components/assistant";
 import { Sidebar } from "@/components/layout/sidebar";
 import { NotificationModel } from "@/modules/core/models";
 import { construireNavigation } from "@/modules/core/services/navigation";
@@ -66,6 +67,7 @@ export default async function AppLayout({
         <div className="mx-auto max-w-screen-2xl">{children}</div>
       </main>
       <VisiteGuidee />
+      <Assistant />
     </div>
   );
 }

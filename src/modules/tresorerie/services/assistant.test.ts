@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { chercherAide, comprendre, langue, lireMois, lireMontantCite, reconnaitreNom, type ContexteAssistant } from "./assistant";
+
+const c: ContexteAssistant = {
+  aujourdhui: "2026-12-23",
+  clients: ["Delta Services SARL (fictive)", "Société Alpha Conseil", "Clinique Les Oliviers"],
+  projets: [
+    { id: "p1", nom: "Étude de marché Delta", client: "Delta Services SARL (fictive)" },
+    { id: "p2", nom: "Audit de la chaîne logistique", client: "Société Alpha Conseil" },
+  ],
+  postesBudget: ["Loyer du local", "Transport", "Impression", "Frais bancaires"],
+};
+
+describe("entités", () => {
+  it("lit les mois en français et en anglais, sans aller dans le futur", () => {
+    expect(lireMois("revenus de janvier", "2026-12-23")).toBe("2026-01");
+    expect(lireMois("income in March 2027", "2026-12-23")).toBe("2027-03");
+    expect(lireMois("le mois dernier", "2026-12-23")).toBe("2026-11");
+    expect(lireMois("this month", "2027-01-05")).toBe("2027-01");
+    expect(lireMois("dépenses de décembre", "2027-01-05")).toBe("2026-12");
+  });
+
+  it("lit un montant dicté", () => {
+    expect(lireMontantCite("une facture de 1 500 dinars")).toBe(1500);
+    expect(lireMontantCite("45,500 DT pour le taxi")).toBe(45.5);
+    expect(lireMontantCite("rien")).toBeNull();
+  });
+
+  it("reconnaît un nom malgré une faute de dictée", () => {
+    expect(reconnaitreNom("infos sur la clinique les olivier", c.clients)).toBe("Clinique Les Oliviers");
+    expect(reconnaitreNom("et alpha conseils ?", c.clients)).toBe("Société Alpha Conseil");
+    expect(reconnaitreNom("bonjour", c.clients)).toBeNull();
+  });
+
+  it("devine la langue", () => {
+    expect(langue("What is our balance?")).toBe("en");
+    expect(langue("Quel est notre solde ?")).toBe("fr");
+  });
+});
+
+describe("intentions", () => {
+  const t = (q: string) => comprendre(q, c);
+
+  it("questions sur les données", () => {
+    expect(t("Quel est notre solde ?")).toEqual({ type: "solde" });
+    expect(t("What's our cash balance?")).toEqual({ type: "solde" });
+    expect(t("Quels sont les revenus de janvier ?")).toEqual({ type: "recettes", mois: "2026-01" });
+    expect(t("How much did we spend last month?")).toEqual({ type: "depenses", mois: "2026-11" });
+    expect(t("Quelles factures sont impayées ?")).toEqual({ type: "impayees" });
+    expect(t("show unpaid invoices")).toEqual({ type: "impayees" });
+    expect(t("Quelles factures sont à envoyer ?")).toEqual({ type: "a-envoyer" });
+    expect(t("Combien on doit verser pour la déclaration de novembre ?")).toEqual({ type: "declaration", mois: "2026-11" });
+    expect(t("Où en est le budget transport ?")).toEqual({ type: "budget", poste: "Transport" });
+    expect(t("Combien d'adhérents ont payé leur cotisation ?")).toEqual({ type: "cotisations" });
+    expect(t("Clinique Les Oliviers")).toEqual({ type: "client", nom: "Clinique Les Oliviers" });
+  });
+
+  it("actions : une facture ou une dépense à confirmer", () => {
+    expect(t("Fais une facture de 1000 dinars pour l'étude de marché Delta")).toEqual({
+      type: "creer-facture",
+      projetId: "p1",
+      projet: "Étude de marché Delta",
+      montantHT: 1000,
+    });
+    expect(t("Create an invoice of 500 for Alpha Conseil")).toMatchObject({ type: "creer-facture", projetId: "p2", montantHT: 500 });
+    expect(t("Ajoute une dépense de 45 dinars pour le transport en taxi")).toMatchObject({ type: "saisir-depense", montant: 45, categorie: "Transport" });
+  });
+
+  it("aide : « comment … » renvoie la bonne fiche", () => {
+    const r = t("Comment annuler une facture ?");
+    expect(r.type).toBe("aide");
+    expect(r.type === "aide" && r.reponse?.question).toBe("Comment corriger ou annuler une facture ?");
+    expect(chercherAide("how do I reconcile my bank statement")?.lien).toBe("/tresorerie/caisse");
+    expect(chercherAide("xyzzy")).toBeNull();
+  });
+});

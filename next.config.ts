@@ -11,7 +11,7 @@ import type { NextConfig } from "next";
  * - `frame-ancestors 'self'` / `X-Frame-Options` : l'application peut
  *   s'afficher elle-même en cadre (aperçu des PDF), personne d'autre.
  * - `Permissions-Policy` : la caméra est permise à l'application seule
- *   (scanner de pièces), le micro et la position jamais.
+ *   (scanner de pièces), le micro aussi (dictée à l'assistant) ; la position jamais.
  */
 const dev = process.env.NODE_ENV !== "production";
 
@@ -35,7 +35,7 @@ const entetes = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=()" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(), payment=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   ...(dev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]),
 ];
