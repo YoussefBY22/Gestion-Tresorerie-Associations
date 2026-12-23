@@ -180,3 +180,17 @@ describe("gabarit du reçu de cotisation", () => {
     expect(relu.getPageCount()).toBe(1);
   });
 });
+
+describe("bloc barres", () => {
+  it("rend un graphique en barres sans erreur, sur plusieurs pages si besoin", async () => {
+    const items = Array.from({ length: 60 }, (_, i) => ({
+      libelle: `Poste ${i}`,
+      valeur: i * 10,
+      reference: 300,
+      texte: `${i * 10},000 DT / 300,000 DT`,
+      alerte: i * 10 > 300,
+    }));
+    const pdf = await rendrePdf({ titre: "Graphique", reference: "RAPM-01-2627", date: "23/12/2026", blocs: [{ type: "barres", titre: "Charges", items }] });
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBeGreaterThan(1);
+  });
+});

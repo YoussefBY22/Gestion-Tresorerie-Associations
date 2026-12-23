@@ -42,9 +42,51 @@ export type DonneesRapportMensuel = {
   sansJustificatif: number;
   produits: LigneCategorie[];
   charges: LigneCategorie[];
+  /** Rapport sur plusieurs mois : encaissements et décaissements de chaque mois. */
+  parMois?: { libelle: string; entrees: number; sorties: number }[];
   emetteur?: string;
   filigrane?: string;
 };
+
+/** Graphiques du rapport : charges réalisé/prévu, et mois par mois si groupé. */
+function graphiques(d: DonneesRapportMensuel) {
+  const blocs: (
+    | { type: "section"; titre: string }
+    | { type: "barres"; titre?: string; legende?: string; items: { libelle: string; valeur: number; reference?: number; texte: string; alerte?: boolean }[] }
+  )[] = [];
+  const charges = d.charges
+    .filter((l) => l.prevu > 0 || l.realise > 0)
+    .sort((a, b) => Math.max(b.prevu, b.realise) - Math.max(a.prevu, a.realise))
+    .slice(0, 10);
+  if (charges.length) {
+    blocs.push({ type: "section", titre: "En un coup d'œil" });
+    blocs.push({
+      type: "barres",
+      titre: "Charges : réalisé et prévu",
+      legende: "Barre : réalisé · trait : prévu · en rouge : dépassement",
+      items: charges.map((l) => ({
+        libelle: l.categorie,
+        valeur: l.realise,
+        reference: l.prevu,
+        texte: `${formaterMontantDT(l.realise)} / ${formaterMontantDT(l.prevu)}`,
+        alerte: l.prevu > 0 && l.realise > l.prevu,
+      })),
+    });
+  }
+  if (d.parMois && d.parMois.length > 1) {
+    blocs.push({
+      type: "barres",
+      titre: "Encaissements par mois",
+      items: d.parMois.map((m) => ({ libelle: m.libelle, valeur: m.entrees, texte: formaterMontantDT(m.entrees) })),
+    });
+    blocs.push({
+      type: "barres",
+      titre: "Décaissements par mois",
+      items: d.parMois.map((m) => ({ libelle: m.libelle, valeur: m.sorties, texte: formaterMontantDT(m.sorties) })),
+    });
+  }
+  return blocs;
+}
 
 function totalRealise(lignes: LigneCategorie[]): number {
   return lignes.reduce((s, l) => s + l.realise, 0);
@@ -122,6 +164,8 @@ export function construireRapportFinancierMensuel(
           },
         ],
       },
+
+      ...graphiques(d),
 
       ...tableauCategories("Produits", d.produits),
       ...tableauCategories("Charges", d.charges),

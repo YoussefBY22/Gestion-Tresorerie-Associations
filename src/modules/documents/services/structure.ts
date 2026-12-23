@@ -39,7 +39,17 @@ export type BlocDocument =
   /** Cases de signature côte à côte. */
   | { type: "signatures"; cases: { role: string; nom?: string }[] }
   /** Respiration verticale explicite, en points. */
-  | { type: "espace"; hauteur: number };
+  | { type: "espace"; hauteur: number }
+  /**
+   * Barres horizontales : une valeur par ligne, avec un repère facultatif
+   * (le prévu, par exemple) ; la barre passe en rouge si `alerte`.
+   */
+  | {
+      type: "barres";
+      titre?: string;
+      legende?: string;
+      items: { libelle: string; valeur: number; reference?: number; texte: string; alerte?: boolean }[];
+    };
 
 export type StructureDocument = {
   titre: string;

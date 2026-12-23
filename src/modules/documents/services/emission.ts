@@ -38,6 +38,12 @@ export type DemandeEmission<T> = {
   /** Titre lisible dans la bibliothèque ; par défaut le libellé du modèle. */
   titre?: string;
   /**
+   * Date que porte la référence (jeton `{mois}`) : le mois **déclaré** ou
+   * **couvert**, pas le jour de l'émission. Sans elle, clôturer août et
+   * septembre en décembre donnait deux fois « DECL-12 ».
+   */
+  dateReference?: Date;
+  /**
    * Décline un modèle du catalogue en famille numérotée à part.
    *
    * Le catalogue vit en code (ADR-011) et ce n'est pas près de changer : une
@@ -92,14 +98,21 @@ export async function emettreDocument<T>(
       demande.mandat.annee
     )
   );
-  const reference = formaterReference(
+  const formatee = formaterReference(
     demande.variante?.formatReference ?? modele.formatReference,
     {
       sequence,
       mandat: demande.mandat.annee,
       code: demande.variante?.code ?? modele.code,
+      date: demande.dateReference,
     }
   );
+  // Une référence ne sert qu'une fois : une réédition (mois rouvert puis
+  // reclos, rapport refait) prend un suffixe de version.
+  let reference = formatee;
+  for (let version = 2; await DocumentModel.exists({ reference }); version++) {
+    reference = `${formatee}-v${version}`;
+  }
 
   /*
    * Deux moteurs, et c'est la famille qui décide.

@@ -641,6 +641,53 @@ function dessinerBloc(ctx: Contexte, bloc: BlocDocument): void {
       return;
     }
 
+    case "barres": {
+      const items = bloc.items.filter((i) => Number.isFinite(i.valeur));
+      if (!items.length) return;
+      const max = Math.max(1, ...items.flatMap((i) => [i.valeur, i.reference ?? 0]));
+      const xLibelle = MARGE.gauche;
+      const xBarre = MARGE.gauche + 150;
+      // La place des montants se mesure : « 1433,234 DT / 2184,000 DT » ne
+      // doit pas mordre sur la barre.
+      const largeurTexte = Math.max(...items.map((i) => ctx.polices.normale.widthOfTextAtSize(assainir(i.texte), 8.5)));
+      const largeurBarre = Math.max(80, ctx.largeurUtile - 150 - largeurTexte - 14);
+      const rouge = rgb(0.86, 0.15, 0.15);
+      if (bloc.titre) {
+        reserver(ctx, 18 + Math.min(items.length, 3) * 16);
+        texte(ctx, bloc.titre, { x: xLibelle, y: ctx.y, taille: 9, police: ctx.polices.grasse, couleur: ctx.couleurs.secondaire });
+        ctx.y -= bloc.legende ? 12 : 16;
+      }
+      if (bloc.legende) {
+        texte(ctx, bloc.legende, { x: xLibelle, y: ctx.y, taille: 7.5, couleur: ctx.couleurs.secondaire });
+        ctx.y -= 14;
+      }
+      for (const item of items) {
+        reserver(ctx, 16);
+        const libelle = item.libelle.length > 30 ? `${item.libelle.slice(0, 29)}…` : item.libelle;
+        texte(ctx, libelle, { x: xLibelle, y: ctx.y, taille: 8.5 });
+        // Rail discret, barre de la valeur, puis repère du prévu.
+        ctx.page.drawRectangle({ x: xBarre, y: ctx.y - 1, width: largeurBarre, height: 9, color: rgb(0.95, 0.95, 0.96) });
+        const l = Math.max(0, (item.valeur / max) * largeurBarre);
+        if (l > 0) {
+          ctx.page.drawRectangle({ x: xBarre, y: ctx.y - 1, width: l, height: 9, color: item.alerte ? rouge : ctx.couleurs.primaire });
+        }
+        if (item.reference !== undefined && item.reference > 0) {
+          const xr = xBarre + (item.reference / max) * largeurBarre;
+          ctx.page.drawLine({ start: { x: xr, y: ctx.y - 3 }, end: { x: xr, y: ctx.y + 10 }, thickness: 1.2, color: ctx.couleurs.texte });
+        }
+        texte(ctx, item.texte, {
+          x: ctx.largeurPage - MARGE.droite,
+          y: ctx.y,
+          taille: 8.5,
+          ancre: "droite",
+          couleur: item.alerte ? rouge : ctx.couleurs.texte,
+        });
+        ctx.y -= 16;
+      }
+      ctx.y -= 6;
+      return;
+    }
+
     case "encadre": {
       const lignes = replier(
         bloc.texte,

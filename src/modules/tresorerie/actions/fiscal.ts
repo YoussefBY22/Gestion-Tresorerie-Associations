@@ -338,6 +338,7 @@ export async function cloturerDeclaration(formData: FormData) {
   const { id: documentId, reference } = await emettreDocument({
     modele: "DECLARATION_MENSUELLE",
     mandat,
+    dateReference: new Date(`${mois}-15T12:00:00Z`),
     objetType: "DeclarationMensuelle",
     objetId: existante?._id,
     titre: `Déclaration fiscale — ${libelleMois(mois)}`,
@@ -684,6 +685,7 @@ export async function genererRapportMensuel(formData: FormData) {
   const { reference } = await emettreDocument({
     modele: "RAPPORT_FINANCIER_MENSUEL",
     mandat,
+    dateReference: new Date(`${moisFin}-15T12:00:00Z`),
     objetType: "RapportMensuel",
     titre: titre || `Rapport financier — ${libellePeriode}`,
     session,
@@ -692,6 +694,18 @@ export async function genererRapportMensuel(formData: FormData) {
       libelleMois: libellePeriode,
       titreDocument: titre,
       plusieursMois,
+      parMois: plusieursMois
+        ? periodesMandat
+            .filter((p) => p.cle >= mois && p.cle <= moisFin)
+            .map((p) => {
+              const du = duMois.filter((f) => `${f.date.getFullYear()}-${String(f.date.getMonth() + 1).padStart(2, "0")}` === p.cle);
+              return {
+                libelle: libelleMois(p.cle),
+                entrees: du.filter((f) => f.type === "ENCAISSEMENT").reduce((t, f) => t + f.montant, 0),
+                sorties: du.filter((f) => f.type === "DECAISSEMENT").reduce((t, f) => t + f.montant, 0),
+              };
+            })
+        : undefined,
       mandat: mandat.annee,
       arreteLe: new Date(),
       soldes: {

@@ -143,6 +143,24 @@ describe("emettreDocument", () => {
     ).rejects.toThrow(/pas encore disponible/);
   });
 
+  it("date la référence du mois déclaré, et versionne une réédition", async () => {
+    // Clôturer août en décembre : la référence dit « 08 », pas « 12 ».
+    const aout = new Date("2026-08-15T12:00:00Z");
+    const premier = await emettreDocument({
+      ...demande(new mongoose.Types.ObjectId()),
+      modele: "DECLARATION_MENSUELLE",
+      dateReference: aout,
+    });
+    expect(premier.reference).toMatch(/^DECL-08-/);
+    // Même mois réémis (mois rouvert puis reclos) : pas de collision.
+    const second = await emettreDocument({
+      ...demande(new mongoose.Types.ObjectId()),
+      modele: "DECLARATION_MENSUELLE",
+      dateReference: aout,
+    });
+    expect(second.reference).toBe(`${premier.reference}-v2`);
+  });
+
   it("refuse un modèle inconnu", async () => {
     await expect(
       emettreDocument({
