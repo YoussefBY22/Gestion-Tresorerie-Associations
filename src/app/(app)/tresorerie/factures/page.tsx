@@ -194,6 +194,7 @@ export default async function FacturesPage({
       statut,
       enRetard: statut === "EMISE" && echeance < maintenant,
       documentId: pdfParFacture.get(String(f._id)) ?? null,
+      emailClient: ficheParProjet.get(String(f.projet?._id ?? ""))?.email ?? null,
       relance: (() => {
         if (statut !== "EMISE") return null;
         const fiche = ficheParProjet.get(String(f.projet?._id ?? ""));

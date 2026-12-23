@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FileDown, FileMinus2, FileText, Mail, MessageCircle, Pencil, Receipt } from "lucide-react";
+import { BoutonPartager } from "@/components/ui/bouton-partager";
 import {
   encaisserFacture,
   modifierFacture,
@@ -46,6 +47,8 @@ export type FactureLigne = {
   enRetard: boolean;
   /** Identifiant du PDF émis, s'il existe — le rend consultable. */
   documentId: string | null;
+  /** E-mail du client (fiche client), destinataire proposé au partage. */
+  emailClient?: string | null;
   /** Liens de relance (e-mail, WhatsApp) pré-rédigés, si la fiche client les permet. */
   relance?: { email: string | null; whatsapp: string | null } | null;
 };
@@ -353,6 +356,17 @@ export function TableFactures({
               >
                 <FileText size={14} />
               </a>
+            ) : null}
+            {f.documentId ? (
+              <BoutonPartager
+                url={`/api/documents/${f.documentId}/fichier`}
+                nomFichier={`Facture ${f.numero.replace(/[^\w.-]+/g, "-")}.pdf`}
+                sujet={`Facture ${f.numero}`}
+                texte={`Bonjour,\n\nVeuillez trouver ci-joint la facture ${f.numero}, d'un montant de ${dt(f.ttc)}.\n\nCordialement,`}
+                destinataire={f.emailClient}
+                libelle={`Envoyer la facture ${f.numero}`}
+                className={ICONE}
+              />
             ) : peutEcrire ? (
               <form action={emettreFacturePdf}>
                 <input type="hidden" name="factureId" value={f.id} />
