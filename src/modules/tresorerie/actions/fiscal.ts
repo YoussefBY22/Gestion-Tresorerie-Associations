@@ -591,9 +591,22 @@ export async function soldesActuels(mandatId: Types.ObjectId) {
  */
 export async function genererRapportMensuel(formData: FormData) {
   const session = await exigerModuleEtPermission("tresorerie", "ecrire");
-  const { mois } = z
-    .object({ mois: z.string().regex(MOIS) })
-    .parse({ mois: formData.get("mois") });
+  // Un mois, ou une période de plusieurs mois (un trimestre calme tient en
+  // un seul rapport), avec un titre libre.
+  const { mois, moisFin: finSaisie, titre } = z
+    .object({
+      mois: z.string().regex(MOIS),
+      moisFin: z.string().regex(MOIS).optional(),
+      titre: z.string().trim().max(120).optional(),
+    })
+    .parse({
+      mois: formData.get("mois"),
+      moisFin: formData.get("moisFin") || undefined,
+      titre: formData.get("titre") || undefined,
+    });
+  const moisFin = finSaisie && finSaisie > mois ? finSaisie : mois;
+  const plusieursMois = moisFin !== mois;
+  const libellePeriode = plusieursMois ? `${libelleMois(mois)} – ${libelleMois(moisFin)}` : libelleMois(mois);
 
   await connectDb();
   const mandat = await mandatActifRequis();
@@ -628,31 +641,35 @@ export async function genererRapportMensuel(formData: FormData) {
   // Bornes du mois : la veille au soir pour l'ouverture, le dernier instant
   // du mois pour la clôture.
   const [annee, m] = mois.split("-").map(Number);
+  const [anneeFin, mFin] = moisFin.split("-").map(Number);
   const veille = new Date(annee, m - 1, 0, 23, 59, 59, 999);
-  const finDuMois = new Date(annee, m, 0, 23, 59, 59, 999);
+  const finDuMois = new Date(anneeFin, mFin, 0, 23, 59, 59, 999);
 
   const debut = soldesParCompte(initiaux, flux, mouvements, veille);
   const fin = soldesParCompte(initiaux, flux, mouvements, finDuMois);
 
-  const duMois = flux.filter(
-    (f) =>
-      `${f.date.getFullYear()}-${String(f.date.getMonth() + 1).padStart(2, "0")}` ===
-      mois
-  );
+  const duMois = flux.filter((f) => {
+    const cle = `${f.date.getFullYear()}-${String(f.date.getMonth() + 1).padStart(2, "0")}`;
+    return cle >= mois && cle <= moisFin;
+  });
 
   // Le budgété comparé ici est celui DU MOIS du rapport, pas le total du
   // mandat : comparer un mois réel à un total annuel n'aurait pas de sens.
   const periodesMandat = moisDuMandat(new Date(mandat.debut), new Date(mandat.fin));
   const indexMois = periodesMandat.findIndex((p) => p.cle === mois);
+  const indexFin = periodesMandat.findIndex((p) => p.cle === moisFin);
   const lignesBudget = (budget?.lignes ?? []).map((l) => ({
     categorie: l.libelle,
     type: SENS_SECTION_BUDGET[l.section as keyof typeof SENS_SECTION_BUDGET] === "RECETTE"
       ? ("PRODUIT" as const)
       : ("CHARGE" as const),
+    // Le budgété de la période : la somme des mois couverts.
     prevu:
       indexMois === -1
         ? 0
-        : (normaliserValeurs(l.valeursMensuelles, periodesMandat.length)[indexMois] ?? 0),
+        : normaliserValeurs(l.valeursMensuelles, periodesMandat.length)
+            .slice(indexMois, (indexFin === -1 ? indexMois : indexFin) + 1)
+            .reduce((s, v) => s + (v ?? 0), 0),
   }));
   const realise = realiseParLigne(
     lignesBudget,
@@ -668,11 +685,13 @@ export async function genererRapportMensuel(formData: FormData) {
     modele: "RAPPORT_FINANCIER_MENSUEL",
     mandat,
     objetType: "RapportMensuel",
-    titre: `Rapport financier — ${libelleMois(mois)}`,
+    titre: titre || `Rapport financier — ${libellePeriode}`,
     session,
     donnees: {
       reference: "",
-      libelleMois: libelleMois(mois),
+      libelleMois: libellePeriode,
+      titreDocument: titre,
+      plusieursMois,
       mandat: mandat.annee,
       arreteLe: new Date(),
       soldes: {
@@ -706,7 +725,7 @@ export async function genererRapportMensuel(formData: FormData) {
   await journaliser(session, {
     action: "tresorerie.rapportMensuel",
     entite: "Document",
-    details: `${libelleMois(mois)} — ${reference}`,
+    details: `${libellePeriode} — ${reference}`,
   });
   revalidatePath("/tresorerie/caisse");
   revalidatePath("/documents");

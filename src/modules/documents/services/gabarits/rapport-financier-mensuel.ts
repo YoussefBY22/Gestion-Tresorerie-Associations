@@ -22,7 +22,12 @@ export type LigneCategorie = {
 
 export type DonneesRapportMensuel = {
   reference: string;
+  /** Mois, ou période (« octobre – décembre 2026 ») d'un rapport groupé. */
   libelleMois: string;
+  /** Titre choisi par la personne (« Rapport du 1er trimestre »…). */
+  titreDocument?: string;
+  /** Rapport sur plusieurs mois : libellés « de la période ». */
+  plusieursMois?: boolean;
   mandat: string;
   arreteLe: Date;
   soldes: {
@@ -76,7 +81,7 @@ export function construireRapportFinancierMensuel(
         ]);
 
   return {
-    titre: "Rapport financier mensuel",
+    titre: d.titreDocument?.trim() || (d.plusieursMois ? "Rapport financier" : "Rapport financier mensuel"),
     sousTitre: `${d.libelleMois} — mandat ${d.mandat}`,
     reference: d.reference,
     date: formaterDate(d.arreteLe),
@@ -88,8 +93,8 @@ export function construireRapportFinancierMensuel(
         type: "tableau",
         colonnes: [
           { libelle: "Avoir", largeur: 3 },
-          { libelle: "Début de mois", largeur: 2, alignement: "droite" },
-          { libelle: "Fin de mois", largeur: 2, alignement: "droite" },
+          { libelle: d.plusieursMois ? "Début de période" : "Début de mois", largeur: 2, alignement: "droite" },
+          { libelle: d.plusieursMois ? "Fin de période" : "Fin de mois", largeur: 2, alignement: "droite" },
         ],
         lignes: [
           [
@@ -108,8 +113,8 @@ export function construireRapportFinancierMensuel(
       {
         type: "total",
         items: [
-          { label: "Encaissements du mois", valeur: formaterMontantDT(d.entrees) },
-          { label: "Décaissements du mois", valeur: formaterMontantDT(d.sorties) },
+          { label: d.plusieursMois ? "Encaissements de la période" : "Encaissements du mois", valeur: formaterMontantDT(d.entrees) },
+          { label: d.plusieursMois ? "Décaissements de la période" : "Décaissements du mois", valeur: formaterMontantDT(d.sorties) },
           {
             label: "Variation de trésorerie",
             valeur: formaterMontantDT(fin - debut),

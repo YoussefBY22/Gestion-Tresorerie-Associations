@@ -87,3 +87,19 @@ describe("gabarit de rapport financier mensuel", () => {
     expect(relu.getTitle()).toContain("RAPM-02-2526");
   });
 });
+
+describe("rapport sur plusieurs mois", () => {
+  it("prend le titre choisi et parle de période", () => {
+    const s = JSON.stringify(
+      construireRapportFinancierMensuel({
+        ...base,
+        libelleMois: "octobre 2026 – décembre 2026",
+        titreDocument: "Rapport du premier trimestre",
+        plusieursMois: true,
+      })
+    );
+    expect(s).toContain("Rapport du premier trimestre");
+    expect(s).toContain("Encaissements de la période");
+    expect(s).toContain("Début de période");
+  });
+});

@@ -37,6 +37,7 @@ import {
 } from "@/modules/tresorerie/actions/caisse";
 import { FormulaireConfirme } from "@/components/ui/formulaire-confirme";
 import { PageHeader } from "@/components/ui/page-header";
+import { libelleMois } from "@/modules/tresorerie/services/fiscal";
 import { ImportReleve } from "@/modules/tresorerie/components/import-releve";
 import type { OperationBanque } from "@/modules/tresorerie/services/rapprochement";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -210,6 +211,38 @@ export default async function CaissePage({
         actions={
           peutEcrire && !erreurDb ? (
             <>
+              {mensuels.length ? (
+                <BoutonPanneau libelle="Rapport financier" titre="Rapport financier" variante="outline">
+                  {/* Un mois, ou plusieurs regroupés (un trimestre calme tient
+                      en un seul rapport), avec un titre libre. */}
+                  <form action={genererRapportMensuel} className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-sm">
+                        Du mois
+                        <select name="mois" defaultValue={mensuels.at(-1)?.mois} className="mt-1 h-9 w-full rounded-md border border-border bg-card px-2 text-sm">
+                          {mensuels.map((m) => (
+                            <option key={m.mois} value={m.mois}>{libelleMois(m.mois)}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="text-sm">
+                        Au mois
+                        <select name="moisFin" defaultValue={mensuels.at(-1)?.mois} className="mt-1 h-9 w-full rounded-md border border-border bg-card px-2 text-sm">
+                          {mensuels.map((m) => (
+                            <option key={m.mois} value={m.mois}>{libelleMois(m.mois)}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <label className="block text-sm">
+                      Titre <span className="text-muted-foreground">(facultatif)</span>
+                      <input name="titre" maxLength={120} placeholder="Rapport financier du 1er trimestre" className="mt-1 h-9 w-full rounded-md border border-border bg-card px-3 text-sm" />
+                    </label>
+                    <Button type="submit" className="w-full">Générer le rapport</Button>
+                    <p className="text-xs text-muted-foreground">Le PDF est rangé dans Documents.</p>
+                  </form>
+                </BoutonPanneau>
+              ) : null}
               <BoutonPanneau libelle="Importer un relevé" titre="Rapprochement bancaire" variante="outline">
                 <ImportReleve operations={operationsBanque} categories={categories} />
               </BoutonPanneau>
