@@ -72,5 +72,8 @@ describe("intentions", () => {
     expect(r.type === "aide" && r.reponse?.question).toBe("Comment corriger ou annuler une facture ?");
     expect(chercherAide("how do I reconcile my bank statement")?.lien).toBe("/tresorerie/caisse");
     expect(chercherAide("xyzzy")).toBeNull();
+    expect(chercherAide("comment faire un rapport trimestriel ?")?.lien).toBe("/tresorerie/caisse");
+    expect(chercherAide("comment modifier le rapport dans word")?.lien).toBe("/documents");
+    expect(chercherAide("comment déposer un rapport déjà rédigé")?.question).toBe("Comment déposer un rapport déjà rédigé ?");
   });
 });

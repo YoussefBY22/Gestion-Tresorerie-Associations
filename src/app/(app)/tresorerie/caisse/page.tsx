@@ -39,6 +39,7 @@ import { FormulaireConfirme } from "@/components/ui/formulaire-confirme";
 import { PageHeader } from "@/components/ui/page-header";
 import { libelleMois } from "@/modules/tresorerie/services/fiscal";
 import { ImportReleve } from "@/modules/tresorerie/components/import-releve";
+import { DepotRapport } from "@/modules/tresorerie/components/depot-rapport";
 import type { OperationBanque } from "@/modules/tresorerie/services/rapprochement";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -239,8 +240,12 @@ export default async function CaissePage({
                       <input name="titre" maxLength={120} placeholder="Rapport financier du 1er trimestre" className="mt-1 h-9 w-full rounded-md border border-border bg-card px-3 text-sm" />
                     </label>
                     <Button type="submit" className="w-full">Générer le rapport</Button>
-                    <p className="text-xs text-muted-foreground">Le PDF est rangé dans Documents.</p>
+                    <p className="text-xs text-muted-foreground">Le PDF est rangé dans Documents, avec sa version Word à retoucher.</p>
                   </form>
+                  <div className="mt-6 border-t border-border pt-4">
+                    <h3 className="mb-2 text-sm font-semibold">Ou déposer un rapport déjà rédigé</h3>
+                    <DepotRapport mois={mensuels.map((m) => ({ valeur: m.mois, libelle: libelleMois(m.mois) }))} />
+                  </div>
                 </BoutonPanneau>
               ) : null}
               <BoutonPanneau libelle="Importer un relevé" titre="Rapprochement bancaire" variante="outline">

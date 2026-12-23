@@ -14,6 +14,7 @@ import {
 } from "@/modules/documents/components/table-documents";
 import type { CategorieDocument, StatutDocument } from "@/modules/documents/constantes";
 import { PageHeader } from "@/components/ui/page-header";
+import { MODELES_WORD } from "@/modules/documents/modeles-word";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
 
@@ -61,6 +62,7 @@ export default async function DocumentsPage() {
         emisLeTri: d.emisLe ? new Date(d.emisLe).getTime() : 0,
         emisPar: d.emisParNom ?? null,
         taille: formaterTaille(d.tailleOctets ?? 0),
+        word: (MODELES_WORD as readonly string[]).includes(d.modele) && !(d.donnees as { depose?: boolean } | undefined)?.depose,
       }));
     }
   } catch (err) {

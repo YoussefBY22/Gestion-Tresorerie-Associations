@@ -41,6 +41,16 @@ export async function GET(
   }
 
   const contenu = await lireFichier(document.fichierId);
+  // Un rapport déposé peut être un document Word : servi comme tel.
+  if ((document.donnees as { typeFichier?: string } | undefined)?.typeFichier === "docx") {
+    return new NextResponse(new Uint8Array(contenu), {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "Content-Disposition": `attachment; filename="${encodeURIComponent(document.reference)}.docx"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
   return new NextResponse(new Uint8Array(contenu), {
     headers: {
       "Content-Type": "application/pdf",

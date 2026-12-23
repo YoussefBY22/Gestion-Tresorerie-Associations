@@ -28,6 +28,7 @@
     "@tesseract.js-data/fra": "^1.0.0",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
+    "docx": "^9.19.0",
     "exceljs": "^4.4.0",
     "fast-xml-parser": "^5.11.2",
     "fflate": "^0.8.3",

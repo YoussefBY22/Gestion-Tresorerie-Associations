@@ -32,6 +32,8 @@ export type DocumentLigne = {
   emisLeTri: number;
   emisPar: string | null;
   taille: string;
+  /** Version Word disponible (calculée côté serveur). */
+  word?: boolean;
 };
 
 const badgeStatut: Record<
@@ -115,14 +117,16 @@ export function TableDocuments({ documents }: { documents: DocumentLigne[] }) {
       className: "text-right",
       valeurCsv: (d) => d.taille,
       rendu: (d) => (
-        <a
-          href={`/api/documents/${d.id}/fichier`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs text-primary hover:underline"
-        >
-          Ouvrir · {d.taille}
-        </a>
+        <span className="flex items-center gap-3 whitespace-nowrap text-xs">
+          <a href={`/api/documents/${d.id}/fichier`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+            Ouvrir · {d.taille}
+          </a>
+          {d.word ? (
+            <a href={`/api/documents/${d.id}/word`} title="Version Word, à retoucher" className="text-muted-foreground hover:text-foreground hover:underline">
+              Word
+            </a>
+          ) : null}
+        </span>
       ),
     },
   ];
