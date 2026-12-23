@@ -30,6 +30,7 @@ export type FacturePourCertificat = {
   fournisseur: string;
   montantTTC: number;
   typePrestataire?: string | null;
+  timbreFiscal?: number;
   /** Date de la facture, au format AAAA-MM-JJ, proposée par défaut. */
   date: string;
   /** Certificat déjà établi, le cas échéant. */
@@ -57,6 +58,7 @@ export function CertificatRasFacture({
   const detail = detailRetenue({
     montantTTC: facture.montantTTC,
     typePrestataire: facture.typePrestataire,
+    timbreFiscal: facture.timbreFiscal,
   });
 
   const emis = facture.certificat;

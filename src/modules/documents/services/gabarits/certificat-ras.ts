@@ -40,6 +40,8 @@ export type DonneesCertificatRAS = {
   factureDate: Date;
   natureOperation?: string;
   montantTTC: number;
+  /** Timbre porté par la facture (0 pour une quittance de loyer). */
+  timbreFiscal?: number;
   typePrestataire: string;
   /** Date de règlement, qui est le fait générateur de la retenue. */
   dateReglement: Date;
@@ -68,6 +70,7 @@ export function construireCertificatRAS(
   const detail = detailRetenue({
     montantTTC: d.montantTTC,
     typePrestataire: d.typePrestataire,
+    timbreFiscal: d.timbreFiscal,
   });
 
   return {

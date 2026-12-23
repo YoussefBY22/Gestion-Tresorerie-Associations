@@ -48,6 +48,9 @@ export function FormulaireFacture({
     null
   );
   const [enCours, demarrer] = useTransition();
+  // Dépassement du reste à facturer : un second clic confirme. Une facture
+  // émise est numérotée et ne s'efface plus — seul un avoir la corrige.
+  const [confirme, setConfirme] = useState(false);
 
   const choisi = projets.find((p) => p.id === projetId);
   const saisi = Number(montant);
@@ -59,6 +62,7 @@ export function FormulaireFacture({
   function changerProjet(id: string) {
     setProjetId(id);
     setRetour(null);
+    setConfirme(false);
     const propose = projets.find((p) => p.id === id);
     const montantPropose = propose
       ? montantProposeFacture(propose.etat)
@@ -69,6 +73,11 @@ export function FormulaireFacture({
   }
 
   function envoyer() {
+    if (depassement && !confirme) {
+      setConfirme(true);
+      return;
+    }
+    setConfirme(false);
     setRetour(null);
     demarrer(async () => {
       const donnees = new FormData();
@@ -150,7 +159,12 @@ export function FormulaireFacture({
         min={0.01}
         step="0.001"
         value={montant}
-        onChange={(e) => setMontant(e.target.value)}
+        onChange={(e) => {
+          setMontant(e.target.value);
+          setConfirme(false);
+        }}
+        // Le montant proposé (reste à facturer) se remplace en tapant.
+        onFocus={(e) => e.currentTarget.select()}
         placeholder="Montant HT (DT) *"
         aria-label="Montant HT de la facture"
       />
@@ -191,7 +205,13 @@ export function FormulaireFacture({
         disabled={enCours || !projetId || !montant || !echeance}
         onClick={envoyer}
       >
-        {enCours ? "Émission…" : "Émettre la facture"}
+        {enCours
+          ? "Émission…"
+          : depassement && confirme
+            ? "Confirmer : émettre malgré le dépassement"
+            : depassement
+              ? "Émettre quand même…"
+              : "Émettre la facture"}
       </Button>
 
       {retour ? (

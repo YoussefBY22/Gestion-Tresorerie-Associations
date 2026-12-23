@@ -9,7 +9,8 @@ import { exigerModuleActif } from "@/lib/autorisation";
 import { MandatModel } from "@/modules/core/models";
 import { ProjetModel } from "@/modules/base/models";
 import { ClientModel } from "@/modules/base/models";
-import { FactureModel } from "@/modules/tresorerie/models";
+import { AvoirModel, FactureModel } from "@/modules/tresorerie/models";
+import { netAPayerFacture } from "@/modules/tresorerie/services/fiscal";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { AlerteDb } from "@/components/ui/alerte-db";
@@ -52,8 +53,15 @@ export default async function RegistreCreancesPage() {
         mandat: mandat._id,
         statut: "EMISE",
       })
-        .select("_id projet numero montantHT tauxTVA echeance")
+        .select("_id projet numero montantHT tauxTVA timbreFiscal echeance")
         .lean();
+      // Avoirs : une créance entièrement créditée n'en est plus une.
+      const avoirsParFacture = new Map<string, number>();
+      for (const a of await AvoirModel.find({ facture: { $in: factures.map((f) => f._id) } })
+        .select("facture montantHT")
+        .lean()) {
+        avoirsParFacture.set(String(a.facture), (avoirsParFacture.get(String(a.facture)) ?? 0) + a.montantHT);
+      }
 
       const projetIds = [...new Set(factures.map((f) => String(f.projet)))];
       const projets = await ProjetModel.find({ _id: { $in: projetIds } })
@@ -69,8 +77,12 @@ export default async function RegistreCreancesPage() {
       const maintenant = new Date();
       lignes = factures.map((f) => {
         const projet = projetParId.get(String(f.projet));
-        const montantTTC =
-          Math.round(f.montantHT * (1 + f.tauxTVA / 100) * 1000) / 1000;
+        const montantTTC = netAPayerFacture({
+          montantHT: f.montantHT,
+          tauxTVA: f.tauxTVA,
+          timbreFiscal: f.timbreFiscal,
+          avoirsHT: avoirsParFacture.get(String(f._id)) ?? 0,
+        });
         return {
           id: String(f._id),
           client: projet ? (nomClient.get(String(projet.client)) ?? "Client inconnu") : "Client inconnu",
@@ -86,6 +98,8 @@ export default async function RegistreCreancesPage() {
     erreurDb = err instanceof Error ? err.message : String(err);
   }
 
+  // Une facture entièrement annulée par avoir n'est plus une créance.
+  lignes = lignes.filter((l) => l.montantTTC > 0);
   const total = lignes.reduce((s, l) => s + l.montantTTC, 0);
   const enRetard = lignes.filter((l) => l.enRetard).length;
 

@@ -40,6 +40,8 @@ import {
 export type FacturePourCertificat = {
   montantTTC: number;
   typePrestataire?: string | null;
+  /** Timbre porté par la facture (0 pour une quittance de loyer). */
+  timbreFiscal?: number;
 };
 
 export type DetailRetenue = {
@@ -95,7 +97,7 @@ export function verifierCertificat(facture: FacturePourCertificat): {
     const type = TYPES_PRESTATAIRE_PAR_CODE[facture.typePrestataire];
     return {
       possible: false,
-      raison: `Aucune retenue n'est due : « ${type.libelle} » ne s'applique qu'au-delà de ${type.seuil
+      raison: `Aucune retenue n'est due : « ${type.libelle} » ne s'applique qu'à partir de ${type.seuil
         .toFixed(3)
         .replace(".", ",")} DT TTC, et cette facture est en dessous.`,
     };
@@ -113,7 +115,7 @@ export function verifierCertificat(facture: FacturePourCertificat): {
 export function detailRetenue(facture: FacturePourCertificat): DetailRetenue {
   // Le même timbre que celui du calcul de la retenue : voir l'en-tête.
   const assiette = arrondirMillime(
-    Math.max(0, facture.montantTTC - TIMBRE_FISCAL_DT)
+    Math.max(0, facture.montantTTC - (facture.timbreFiscal ?? TIMBRE_FISCAL_DT))
   );
   const retenue = montantRAS(facture);
   const type = facture.typePrestataire

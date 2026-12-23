@@ -168,13 +168,16 @@ export function TableFactures({
     {
       cle: "statut",
       libelle: "Statut",
-      valeurTri: (f) => (f.statut === "PAYEE" ? 2 : f.enRetard ? 0 : 1),
-      valeurCsv: (f) => (f.statut === "PAYEE" ? "Payée" : f.enRetard ? "En retard" : "À encaisser"),
+      valeurTri: (f) => (f.statut === "PAYEE" ? 2 : f.statut === "ANNULEE" ? 3 : f.enRetard ? 0 : 1),
+      valeurCsv: (f) =>
+        f.statut === "PAYEE" ? "Payée" : f.statut === "ANNULEE" ? "Annulée par avoir" : f.enRetard ? "En retard" : "À encaisser",
       // Une facture émise est l'état normal : il ne s'affiche pas en couleur
       // d'alerte. Seul le retard en porte une.
       rendu: (f) =>
         f.statut === "PAYEE" ? (
           <Badge variant="success">Payée</Badge>
+        ) : f.statut === "ANNULEE" ? (
+          <Badge variant="muted">Annulée par avoir</Badge>
         ) : f.enRetard ? (
           <Badge variant="danger">En retard</Badge>
         ) : (
@@ -302,7 +305,8 @@ export function TableFactures({
       icone={<Receipt size={28} />}
       edition={ouverte ? { cle: ouverte.cle, rendu: rendreFormulaire } : undefined}
       actionsLigne={(f) => {
-        const reglee = f.statut === "PAYEE";
+        // Payée, ou entièrement annulée par avoir : rien à encaisser ni à corriger.
+        const reglee = f.statut === "PAYEE" || f.statut === "ANNULEE";
         return (
           <>
             {peutEcrire && !reglee ? (

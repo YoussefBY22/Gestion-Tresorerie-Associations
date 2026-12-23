@@ -11,6 +11,7 @@ import { journaliser } from "@/modules/core/services/journal";
 import { notifier } from "@/modules/core/services/notifications";
 import { MandatModel } from "@/modules/core/models";
 import { mettreALaCorbeille } from "@/modules/core/services/corbeille-depot";
+import { netAPayerFacture } from "@/modules/tresorerie/services/fiscal";
 import {
   AvoirModel,
   BudgetPrevisionnelModel,
@@ -473,8 +474,17 @@ export async function encaisserFacture(factureId: string, formData: FormData) {
   if (!facture) throw new Error("Facture introuvable.");
   if (facture.statut === "PAYEE") throw new Error("Facture déjà encaissée.");
 
-  const montantTTC =
-    Math.round(facture.montantHT * (1 + facture.tauxTVA / 100) * 100) / 100;
+  // Net à payer : TTC du HT non crédité, timbre compris (le même que le PDF).
+  const avoirs = await AvoirModel.find({ facture: facture._id }).select("montantHT").lean();
+  const montantTTC = netAPayerFacture({
+    montantHT: facture.montantHT,
+    tauxTVA: facture.tauxTVA,
+    timbreFiscal: facture.timbreFiscal,
+    avoirsHT: avoirs.reduce((s, a) => s + a.montantHT, 0),
+  });
+  if (montantTTC <= 0) {
+    throw new Error("Facture entièrement annulée par avoir : il n'y a rien à encaisser.");
+  }
 
   // Un client qui règle en liquide au-delà du plafond a déjà réglé : le
   // refus n'aurait fait qu'écarter l'encaissement des comptes. L'opération

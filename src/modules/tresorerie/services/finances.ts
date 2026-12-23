@@ -23,7 +23,8 @@ export function calculerSolde(soldeInitial: number, flux: FluxPourCalcul[]): num
     (s, f) => s + (f.type === "ENCAISSEMENT" ? f.montant : -f.montant),
     soldeInitial
   );
-  return Math.round(total * 100) / 100;
+  // Le dinar se compte au millime : arrondir au centime perdrait des millimes.
+  return Math.round(total * 1000) / 1000;
 }
 
 /** Réalisé par ligne budgétaire + écart (dépassement pour les charges). */
@@ -49,12 +50,12 @@ export function realiseParLigne(
                 ? f.type === "ENCAISSEMENT"
                 : f.type === "DECAISSEMENT")
           )
-          .reduce((s, f) => s + f.montant, 0) * 100
-      ) / 100;
+          .reduce((s, f) => s + f.montant, 0) * 1000
+      ) / 1000;
     return {
       ...ligne,
       realise,
-      ecart: Math.round((realise - ligne.prevu) * 100) / 100,
+      ecart: Math.round((realise - ligne.prevu) * 1000) / 1000,
       depassement: ligne.type === "CHARGE" && realise > ligne.prevu,
     };
   });

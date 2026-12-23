@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { MandatModel } from "@/modules/core/models";
 import {
   BudgetPrevisionnelModel,
+  AvoirModel,
   FactureModel,
   FluxTresorerieModel,
   MouvementInterneModel,
@@ -164,7 +165,7 @@ export default async function VueEnsemblePage() {
           .select("solde")
           .lean(),
         FactureModel.find({ mandat: mandat._id, statut: "EMISE" })
-          .select("numero montantHT tauxTVA statut echeance projet")
+          .select("numero montantHT tauxTVA timbreFiscal statut echeance projet")
           .populate<{ projet: { nom: string; client?: { organisation?: string } } | null }>({
             path: "projet",
             select: "nom client",
@@ -172,6 +173,14 @@ export default async function VueEnsemblePage() {
           })
           .lean(),
       ]);
+      // Avoirs des factures en attente : une facture entièrement créditée
+      // n'est plus à encaisser, une facture en partie créditée l'est moins.
+      const avoirsParFacture = new Map<string, number>();
+      for (const a of await AvoirModel.find({ facture: { $in: facturesBrutes.map((f) => f._id) } })
+        .select("facture montantHT")
+        .lean()) {
+        avoirsParFacture.set(String(a.facture), (avoirsParFacture.get(String(a.facture)) ?? 0) + a.montantHT);
+      }
 
       const flux: FluxPourCaisse[] = fluxBruts.map((f) => ({
         type: f.type as "ENCAISSEMENT" | "DECAISSEMENT",
@@ -236,6 +245,8 @@ export default async function VueEnsemblePage() {
             client: f.projet?.client?.organisation ?? f.projet?.nom ?? "Client",
             montantHT: f.montantHT,
             tauxTVA: f.tauxTVA ?? 0,
+            timbreFiscal: f.timbreFiscal,
+            avoirsHT: avoirsParFacture.get(String(f._id)) ?? 0,
             statut: f.statut,
             echeance: new Date(f.echeance),
           })),

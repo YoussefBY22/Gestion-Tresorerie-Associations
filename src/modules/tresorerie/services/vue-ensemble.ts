@@ -1,3 +1,4 @@
+import { netAPayerFacture } from "./fiscal";
 import {
   soldesParCompte,
   type FluxPourCaisse,
@@ -158,6 +159,9 @@ export function facturesAEncaisser(
     client: string;
     montantHT: number;
     tauxTVA: number;
+    timbreFiscal?: number | null;
+    /** Somme HT des avoirs émis sur la facture. */
+    avoirsHT?: number;
     statut: string;
     echeance: Date;
   }[],
@@ -181,12 +185,14 @@ export function facturesAEncaisser(
         id: f.id,
         numero: f.numero,
         client: f.client,
-        // Même formule que l'écran Factures : deux formules, deux montants.
-        montantTTC: Math.round(f.montantHT * (1 + f.tauxTVA / 100) * 100) / 100,
+        // Même formule que l'écran Factures et le PDF : net à payer.
+        montantTTC: netAPayerFacture(f),
         echeance: f.echeance,
         joursRetard: Math.max(0, Math.round((debutDuJour - echeance) / JOUR)),
       };
     })
+    // Entièrement créditée par avoir : plus rien à encaisser.
+    .filter((f) => f.montantTTC > 0)
     .sort((a, b) => {
       if (a.joursRetard !== b.joursRetard) return b.joursRetard - a.joursRetard;
       return a.echeance.getTime() - b.echeance.getTime();

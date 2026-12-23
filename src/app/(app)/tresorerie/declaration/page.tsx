@@ -92,6 +92,7 @@ export default async function DeclarationPage({
     montantHT: number;
     montantTTC: number;
     typePrestataire?: string | null;
+    timbreFiscal?: number;
     date: string;
     certificat: { id: string; reference: string } | null;
   }[] = [];
@@ -160,6 +161,7 @@ export default async function DeclarationPage({
         montantHT: f.montantHT,
         montantTTC: f.montantTTC,
         typePrestataire: f.typePrestataire,
+        timbreFiscal: f.timbreFiscal ?? undefined,
         date: new Date(f.date).toISOString().slice(0, 10),
         certificat: certificats[String(f._id)] ?? null,
       }));
@@ -284,6 +286,16 @@ export default async function DeclarationPage({
             </span>
           </div>
 
+          {(declaration.alertes ?? []).length ? (
+            <ul className="mb-4 space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 text-sm">
+              {(declaration.alertes ?? []).map((a) => (
+                <li key={a} className="flex gap-2">
+                  <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+                  <span>{a}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-6">
@@ -344,6 +356,7 @@ export default async function DeclarationPage({
                         {verifierCertificat({
                           montantTTC: f.montantTTC,
                           typePrestataire: f.typePrestataire,
+                          timbreFiscal: f.timbreFiscal,
                         }).possible ? (
                           <CertificatRasFacture
                             facture={f}

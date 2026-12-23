@@ -30,7 +30,11 @@ export type TypePrestataire = {
   libelle: string;
   /** Taux appliqué, en fraction (0.03 = 3 %). */
   taux: number;
-  /** Le taux ne s'applique qu'au-dessus **strictement** de ce montant TTC. */
+  /**
+   * Seuil TTC : le taux s'applique aux montants **égaux ou supérieurs** à ce
+   * seuil (« montants égaux ou supérieurs à 1 000 DT TTC », art. 52 du code
+   * de l'IRPP et de l'IS). 0 = sans seuil.
+   */
   seuil: number;
 };
 
@@ -38,26 +42,26 @@ export type TypePrestataire = {
 export const TYPES_PRESTATAIRE: TypePrestataire[] = [
   {
     code: "HONORAIRES_REEL",
-    libelle: "Honoraires (personne physique au régime réel)",
+    libelle: "Honoraires (personne morale ou personne physique au régime réel)",
     taux: 0.03,
     seuil: 0,
   },
   { code: "LOCATION_HOTEL", libelle: "Location hôtel", taux: 0.05, seuil: 0 },
   {
     code: "MARCHE_15",
-    libelle: "Au titre de marché 15 %",
+    libelle: "Achat d'au moins 1 000 DT TTC, fournisseur à l'IS de 15 %",
     taux: 0.01,
     seuil: 1000,
   },
   {
     code: "MARCHE_35",
-    libelle: "Au titre de marché 35 % ou personne physique au barème",
+    libelle: "Achat d'au moins 1 000 DT TTC, fournisseur à l'IS de 35 % ou personne physique au réel",
     taux: 0.015,
     seuil: 1000,
   },
   {
     code: "MARCHE_10",
-    libelle: "Au titre de marché 10 %",
+    libelle: "Achat d'au moins 1 000 DT TTC, fournisseur à l'IS de 10 %",
     taux: 0.005,
     seuil: 1000,
   },
@@ -73,6 +77,12 @@ export const TYPES_PRESTATAIRE: TypePrestataire[] = [
     taux: 0.1,
     seuil: 0,
   },
+  {
+    code: "SERVICES_SANS_IDENTIFIANT",
+    libelle: "Services d'une personne physique sans identifiant fiscal",
+    taux: 0.15,
+    seuil: 0,
+  },
 ];
 
 export const TYPES_PRESTATAIRE_PAR_CODE = Object.fromEntries(
@@ -86,15 +96,42 @@ export function arrondirMillime(montant: number): number {
 
 /**
  * Taux de retenue applicable. Renvoie 0 quand le type est inconnu ou quand le
- * montant TTC ne dépasse pas le seuil du type — c'est le comportement de la
- * formule d'origine, qui retombait sur 0 plutôt que d'échouer.
+ * montant TTC n'atteint pas le seuil du type. Le seuil est **atteint** à
+ * 1 000,000 DT tout juste : la loi vise les montants « égaux ou supérieurs ».
  */
 export function tauxRAS(codeType: string | null | undefined, ttc: number): number {
   if (!codeType) return 0;
   const type = TYPES_PRESTATAIRE_PAR_CODE[codeType];
   if (!type) return 0;
-  return ttc > type.seuil ? type.taux : 0;
+  const atteint = type.seuil > 0 ? ttc >= type.seuil : ttc > 0;
+  return atteint ? type.taux : 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Régime de TVA de la structure                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Code TVA lu dans le matricule fiscal (7 chiffres, clé, **code TVA**, code
+ * catégorie, 3 chiffres — ex. « 1234567X/A/M/000 ») :
+ * A assujetti obligatoire, B assujetti par option, P assujetti partiel,
+ * N non assujetti. `null` si le matricule est absent ou illisible.
+ */
+export type CodeTVA = "A" | "B" | "P" | "N";
+
+export function codeTVADuMatricule(matricule: string | null | undefined): CodeTVA | null {
+  if (!matricule) return null;
+  const m = matricule.toUpperCase().replace(/[\s/.\-]/g, "").match(/^(\d{7})([A-Z])([ABPDN])([A-Z])(\d{3})$/);
+  if (!m) return null;
+  return m[3] === "D" ? "A" : (m[3] as CodeTVA);
+}
+
+export const LIBELLES_CODE_TVA: Record<CodeTVA, string> = {
+  A: "Assujetti obligatoire à la TVA",
+  B: "Assujetti à la TVA par option",
+  P: "Assujetti partiel à la TVA",
+  N: "Non assujetti à la TVA",
+};
 
 /**
  * Une facture fournisseur est soumise à retenue si elle dépasse le seuil
@@ -123,11 +160,14 @@ export function estSoumisRAS(facture: {
 export function montantRAS(facture: {
   montantTTC: number;
   typePrestataire?: string | null;
+  /** Timbre réellement porté par la facture (0 pour une quittance de loyer). */
+  timbreFiscal?: number;
 }): number {
   if (!estSoumisRAS(facture)) return 0;
   const taux = tauxRAS(facture.typePrestataire, facture.montantTTC);
   if (taux === 0) return 0;
-  return arrondirMillime((facture.montantTTC - TIMBRE_FISCAL_DT) * taux);
+  const timbre = facture.timbreFiscal ?? TIMBRE_FISCAL_DT;
+  return arrondirMillime((facture.montantTTC - timbre) * taux);
 }
 
 /* ------------------------------------------------------------------ */
@@ -163,6 +203,22 @@ export function ttcDe(
   timbre = TIMBRE_FISCAL_DT
 ): number {
   return arrondirMillime(montantHT + tvaDe(montantHT, tauxTVA) + timbre);
+}
+
+/**
+ * Ce que le client doit réellement sur une facture émise : le TTC du HT non
+ * crédité par avoir, **timbre compris**, au millime — le même « net à payer »
+ * que le PDF. 0 quand des avoirs l'ont entièrement annulée.
+ */
+export function netAPayerFacture(f: {
+  montantHT: number;
+  tauxTVA: number;
+  timbreFiscal?: number | null;
+  avoirsHT?: number;
+}): number {
+  const ht = arrondirMillime(Math.max(0, f.montantHT - (f.avoirsHT ?? 0)));
+  if (ht <= 0) return 0;
+  return arrondirMillime(ht + tvaDe(ht, f.tauxTVA) + (f.timbreFiscal ?? TIMBRE_FISCAL_DT));
 }
 
 export type TotauxCote = {
@@ -266,6 +322,8 @@ export type Declaration = {
   tvaAReporter: number;
   /** Total effectivement dû au Trésor : TVA + timbres + retenues. */
   montantAPayer: number;
+  /** Points à vérifier avant de clôturer (non bloquants). */
+  alertes: string[];
 };
 
 /**
@@ -280,10 +338,17 @@ export function calculerDeclaration(entrees: {
   facturesRecues: FactureRecuePourDeclaration[];
   agios?: LigneAgios[];
   reportPrecedent?: number;
+  /** Code TVA de la structure (matricule fiscal). N : aucune TVA déductible. */
+  codeTVA?: CodeTVA | null;
 }): Declaration {
   const emises = totaliserEmises(entrees.facturesEmises);
-  const recues = totaliserRecues(entrees.facturesRecues);
-  const agios = totaliserAgios(entrees.agios ?? []);
+  const nonAssujetti = entrees.codeTVA === "N";
+  // Un non-assujetti ne récupère aucune TVA : elle reste une charge.
+  const recuesBrutes = totaliserRecues(entrees.facturesRecues);
+  const recues = nonAssujetti ? { ...recuesBrutes, totalTVA: 0 } : recuesBrutes;
+  const agiosBruts = totaliserAgios(entrees.agios ?? []);
+  const agios = nonAssujetti ? { ...agiosBruts, totalTVA: 0 } : agiosBruts;
+  const alertes = alertesDeclaration(entrees.facturesRecues, emises.totalTVA, entrees.codeTVA ?? null);
   const reportPrecedent = arrondirMillime(entrees.reportPrecedent ?? 0);
 
   const soldeTVA = arrondirMillime(
@@ -312,7 +377,35 @@ export function calculerDeclaration(entrees: {
     montantAPayer: arrondirMillime(
       tvaAPayer + emises.totalTimbres + recues.totalRAS
     ),
+    alertes,
   };
+}
+
+/**
+ * Ce qui mérite un coup d'œil avant de clôturer — jamais bloquant : la loi a
+ * des cas particuliers que l'application ne peut pas deviner.
+ */
+export function alertesDeclaration(
+  facturesRecues: FactureRecuePourDeclaration[],
+  tvaCollectee: number,
+  codeTVA: CodeTVA | null
+): string[] {
+  const alertes: string[] = [];
+  const sansType = facturesRecues.filter(
+    (f) => f.montantTTC >= SEUIL_RAS_GENERAL_DT && !(f.typePrestataire && TYPES_PRESTATAIRE_PAR_CODE[f.typePrestataire])
+  ).length;
+  if (sansType) {
+    alertes.push(
+      `${sansType} facture${sansType > 1 ? "s" : ""} reçue${sansType > 1 ? "s" : ""} d'au moins 1 000 DT TTC sans type de prestataire : la retenue à la source n'est pas calculée.`
+    );
+  }
+  if (codeTVA === "N" && tvaCollectee > 0) {
+    alertes.push("Structure non assujettie à la TVA (matricule fiscal) mais de la TVA est facturée : elle reste due au Trésor.");
+  }
+  if (codeTVA === "P") {
+    alertes.push("Assujetti partiel : seule la TVA des dépenses liées aux opérations taxables est déductible (prorata). Vérifiez les factures reçues.");
+  }
+  return alertes;
 }
 
 /** Mois précédent au format AAAA-MM. */

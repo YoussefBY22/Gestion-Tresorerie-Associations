@@ -27,6 +27,7 @@ import {
   type FactureLigne,
 } from "@/modules/tresorerie/components/table-factures";
 import { PageHeader } from "@/components/ui/page-header";
+import { netAPayerFacture } from "@/modules/tresorerie/services/fiscal";
 import { StatCard } from "@/components/ui/stat-card";
 import { BoutonPanneau } from "@/components/ui/bouton-panneau";
 import { dt } from "@/lib/montants";
@@ -170,7 +171,12 @@ export default async function FacturesPage({
 
   const maintenant = new Date();
   const lignes: FactureLigne[] = factures.map((f) => {
-    const ttc = Math.round(f.montantHT * (1 + f.tauxTVA / 100) * 100) / 100;
+    const avoirsHT = (avoirsParFacture.get(String(f._id)) ?? []).reduce((s, a) => s + a.montantHT, 0);
+    // Net à payer : TTC du HT non crédité, timbre compris (comme le PDF).
+    const ttc = netAPayerFacture({ montantHT: f.montantHT, tauxTVA: f.tauxTVA, timbreFiscal: f.timbreFiscal, avoirsHT });
+    // Entièrement créditée : plus rien à encaisser ni à relancer.
+    const annulee = f.statut === "EMISE" && ttc === 0;
+    const statut = annulee ? "ANNULEE" : f.statut;
     const echeance = new Date(f.echeance);
     return {
       id: String(f._id),
@@ -185,11 +191,11 @@ export default async function FacturesPage({
       emissionISO: new Date(f.emission).toISOString(),
       echeance: df.format(echeance),
       echeanceISO: echeance.toISOString(),
-      statut: f.statut,
-      enRetard: f.statut === "EMISE" && echeance < maintenant,
+      statut,
+      enRetard: statut === "EMISE" && echeance < maintenant,
       documentId: pdfParFacture.get(String(f._id)) ?? null,
       relance: (() => {
-        if (f.statut !== "EMISE") return null;
+        if (statut !== "EMISE") return null;
         const fiche = ficheParProjet.get(String(f.projet?._id ?? ""));
         if (!fiche) return null;
         const salut = fiche.contact ? `Bonjour ${fiche.contact},` : "Bonjour,";

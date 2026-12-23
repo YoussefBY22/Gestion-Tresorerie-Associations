@@ -8,7 +8,6 @@ import { journaliser } from "@/modules/core/services/journal";
 import {
   MandatModel,
   MembreModel,
-  UtilisateurModel,
 } from "@/modules/core/models";
 import { CotisationModel } from "@/modules/base/models";
 import { FluxTresorerieModel } from "@/modules/tresorerie/models";
@@ -69,30 +68,25 @@ export async function encaisserCotisationDepuisFlux(formData: FormData) {
   }
 
   const nomComplet = `${donnees.prenom.trim()} ${donnees.nom.trim()}`.trim();
-  // Sans e-mail, on fabrique une clé stable à partir du nom : le registre doit
-  // pouvoir accueillir un cotisant qui n'a pas de compte dans l'application, sans pour
-  // autant créer un doublon à chaque encaissement.
-  const email =
-    donnees.email?.trim().toLowerCase() ||
-    `${nomComplet.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@cotisant.local`;
+  const cin = donnees.cin.trim();
+  const email = donnees.email?.trim().toLowerCase();
 
-  const utilisateur = await UtilisateurModel.findOneAndUpdate(
-    { email },
-    { $setOnInsert: { email, nom: nomComplet, actif: false, roles: ["MEMBRE"] } },
-    { upsert: true, new: true }
-  );
-
+  // Le cotisant est retrouvé par sa CIN dans l'exercice : un même adhérent
+  // ne figure qu'une fois au registre, quel que soit le nombre de paiements.
+  // Aucun compte utilisateur n'est créé : un adhérent n'est pas un utilisateur
+  // de l'application.
   const membre = await MembreModel.findOneAndUpdate(
-    { utilisateur: utilisateur._id },
+    { mandat: mandat._id, cin },
     {
       $set: {
+        nom: nomComplet,
         adresse: donnees.adresse,
-        cin: donnees.cin,
         nationalite: donnees.nationalite,
         dateNaissance: donnees.dateNaissance,
         profession: donnees.profession,
+        ...(email ? { email } : {}),
       },
-      $setOnInsert: { utilisateur: utilisateur._id, statut: "ACTIF" },
+      $setOnInsert: { mandat: mandat._id, cin, statut: "ACTIF" },
     },
     { upsert: true, new: true }
   );

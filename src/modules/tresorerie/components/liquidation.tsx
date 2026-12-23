@@ -121,7 +121,7 @@ export function Liquidation({ declaration: d }: { declaration: Declaration }) {
             label={LIBELLES_NATURE_TVA[d.nature]}
             montant={aReporter ? 0 : d.tvaAPayer}
           />
-          <Ligne label="Timbres fiscaux encaissés" montant={d.emises.totalTimbres} />
+          <Ligne label="Droit de timbre (factures émises)" montant={d.emises.totalTimbres} />
           <Ligne
             label="Retenue à la source opérée"
             montant={d.recues.totalRAS}

@@ -8,6 +8,7 @@ import { estUnPdf } from "@/lib/type-fichier";
 import { enregistrerFichier } from "@/modules/documents/services/stockage";
 import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
+import { getParametre } from "@/modules/core/services/parametrage";
 import { MandatModel } from "@/modules/core/models";
 import {
   AvoirModel,
@@ -31,6 +32,7 @@ import {
 } from "@/modules/tresorerie/services/budget-previsionnel";
 import {
   TAUX_TVA_DEFAUT,
+  codeTVADuMatricule,
   TIMBRE_FISCAL_DT,
   TYPES_PRESTATAIRE,
   calculerDeclaration,
@@ -229,7 +231,7 @@ export async function calculerDeclarationDuMois(
   const fin = new Date(debut);
   fin.setUTCMonth(fin.getUTCMonth() + 1);
 
-  const [emises, avoirs, recues, courante, precedente] = await Promise.all([
+  const [emises, avoirs, recues, courante, precedente, matricule] = await Promise.all([
     FactureModel.find({
       mandat: mandatId,
       emission: { $gte: debut, $lt: fin },
@@ -245,6 +247,8 @@ export async function calculerDeclarationDuMois(
       mois: moisPrecedent(mois),
       statut: { $ne: "BROUILLON" },
     }).lean(),
+    // Le code TVA du matricule dit si la structure récupère la TVA.
+    getParametre<string>("general.matriculeFiscal").catch(() => ""),
   ]);
 
   // Le report ne vient que d'une déclaration CLOSE : un brouillon peut encore
@@ -280,6 +284,7 @@ export async function calculerDeclarationDuMois(
       tauxTVA: a.tauxTVA ?? TAUX_TVA_DEFAUT,
     })),
     reportPrecedent,
+    codeTVA: codeTVADuMatricule(matricule),
   });
 
   return { declaration, reportPrecedent };

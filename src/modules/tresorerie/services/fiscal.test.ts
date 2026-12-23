@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   SEUIL_RAS_GENERAL_DT,
   TIMBRE_FISCAL_DT,
+  alertesDeclaration,
   calculerDeclaration,
+  codeTVADuMatricule,
+  netAPayerFacture,
   estSoumisRAS,
   libelleMois,
   moisPrecedent,
@@ -33,8 +36,9 @@ describe("tauxRAS", () => {
     expect(tauxRAS("LOYERS_IMMEUBLES", 800)).toBe(0.1);
   });
 
-  it("n'applique un taux à seuil qu'au-dessus strictement du seuil", () => {
-    expect(tauxRAS("MARCHE_15", 1000)).toBe(0); // égal au seuil : pas de retenue
+  it("applique un taux à seuil dès que le seuil est atteint (« égaux ou supérieurs »)", () => {
+    expect(tauxRAS("MARCHE_15", 999.999)).toBe(0);
+    expect(tauxRAS("MARCHE_15", 1000)).toBe(0.01); // égal au seuil : retenue due
     expect(tauxRAS("MARCHE_15", 1000.001)).toBe(0.01);
     expect(tauxRAS("MARCHE_35", 2000)).toBe(0.015);
   });
@@ -230,5 +234,100 @@ describe("libelleMois", () => {
 
   it("laisse passer une valeur inattendue sans planter", () => {
     expect(libelleMois("2026-13")).toBe("2026-13");
+  });
+});
+
+describe("exercice de la formation CTJE (gestion financière des associations)", () => {
+  // Mars : projet 1 000 HT, sponsoring 1 190 TTC, commissions 2,380 TTC,
+  // équipements 2 000 HT (19 %), autres dépenses 1 500 TTC (13 %).
+  const mars = calculerDeclaration({
+    facturesEmises: [
+      { montantHT: 1000, tauxTVA: 19 },
+      { montantHT: 1000, tauxTVA: 19 }, // 1 190 TTC
+    ],
+    facturesRecues: [
+      { montantHT: 2000, tauxTVA: 19, montantTTC: 2381 },
+      { montantHT: 1327.434, tauxTVA: 13, montantTTC: 1500 }, // 1 500 / 1,13
+    ],
+    agios: [{ montantHT: 2, tauxTVA: 19 }], // 2,380 TTC
+  });
+
+  it("mars : TVA collectée 380, déductible 552,946, crédit de 172,946 à reporter", () => {
+    expect(mars.emises.totalTVA).toBe(380);
+    expect(mars.recues.totalTVA + mars.agios.totalTVA).toBe(552.946);
+    expect(mars.nature).toBe("A_REPORTER");
+    expect(mars.tvaAReporter).toBe(-172.946);
+    expect(mars.tvaAPayer).toBe(0);
+  });
+
+  it("avril : projet 1 500 HT, le crédit s'impute, 112,054 de TVA à payer", () => {
+    const avril = calculerDeclaration({
+      facturesEmises: [{ montantHT: 1500, tauxTVA: 19 }],
+      facturesRecues: [],
+      reportPrecedent: mars.tvaAReporter,
+    });
+    expect(avril.soldeTVA).toBe(285);
+    expect(avril.tvaAPayer).toBe(112.054);
+    // + un timbre de 1 DT sur la facture émise
+    expect(avril.montantAPayer).toBe(113.054);
+  });
+
+  it("signale les factures d'au moins 1 000 DT TTC sans type de prestataire", () => {
+    expect(mars.alertes[0]).toMatch(/2 factures reçues d'au moins 1 000 DT TTC sans type/);
+  });
+});
+
+describe("régime de TVA lu dans le matricule fiscal", () => {
+  it("lit le code TVA, avec ou sans barres", () => {
+    expect(codeTVADuMatricule("1234567X/A/M/000")).toBe("A");
+    expect(codeTVADuMatricule("1234567ANM000")).toBe("N");
+    expect(codeTVADuMatricule("1522365F/N/C/000")).toBe("N");
+    expect(codeTVADuMatricule("1234567 K B P 000")).toBe("B");
+    expect(codeTVADuMatricule("")).toBeNull();
+    expect(codeTVADuMatricule("pas un matricule")).toBeNull();
+  });
+
+  it("non assujetti : aucune TVA déductible, la TVA facturée reste due", () => {
+    const d = calculerDeclaration({
+      facturesEmises: [{ montantHT: 100, tauxTVA: 19 }],
+      facturesRecues: [{ montantHT: 500, tauxTVA: 19, montantTTC: 596 }],
+      agios: [{ montantHT: 10 }],
+      codeTVA: "N",
+    });
+    expect(d.recues.totalTVA).toBe(0);
+    expect(d.agios.totalTVA).toBe(0);
+    expect(d.tvaAPayer).toBe(19);
+    expect(d.alertes.some((a) => /non assujettie/.test(a))).toBe(true);
+  });
+
+  it("assujetti partiel : rappelle le prorata", () => {
+    expect(alertesDeclaration([], 0, "P")[0]).toMatch(/prorata/);
+  });
+});
+
+describe("services d'une personne physique sans identifiant fiscal", () => {
+  it("retient 15 % dès le premier dinar", () => {
+    expect(tauxRAS("SERVICES_SANS_IDENTIFIANT", 200)).toBe(0.15);
+  });
+});
+
+describe("assiette de la retenue", () => {
+  it("ne retranche que le timbre réellement porté par la facture", () => {
+    // Quittance de loyer de 450 DT sans timbre : 10 % de 450, pas de 449.
+    expect(montantRAS({ montantTTC: 450, typePrestataire: "LOYERS_IMMEUBLES", timbreFiscal: 0 })).toBe(45);
+    // Facture d'imprimerie de 1 500 TTC timbre compris, fournisseur à l'IS de 15 % : 1 % de 1 499.
+    expect(montantRAS({ montantTTC: 1500, typePrestataire: "MARCHE_15", timbreFiscal: 1 })).toBe(14.99);
+  });
+});
+
+describe("net à payer d'une facture émise", () => {
+  it("TTC au millime, timbre compris (comme le PDF)", () => {
+    expect(netAPayerFacture({ montantHT: 1000, tauxTVA: 19, timbreFiscal: 1 })).toBe(1191);
+    expect(netAPayerFacture({ montantHT: 333.333, tauxTVA: 19, timbreFiscal: 1 })).toBe(397.666);
+  });
+
+  it("déduit les avoirs, et tombe à 0 quand la facture est entièrement créditée", () => {
+    expect(netAPayerFacture({ montantHT: 2000, tauxTVA: 19, timbreFiscal: 1, avoirsHT: 1000 })).toBe(1191);
+    expect(netAPayerFacture({ montantHT: 20001000, tauxTVA: 19, timbreFiscal: 1, avoirsHT: 20001000 })).toBe(0);
   });
 });

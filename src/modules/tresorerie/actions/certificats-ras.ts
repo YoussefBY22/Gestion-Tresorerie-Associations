@@ -88,6 +88,7 @@ export async function emettreCertificatRAS(
 
   const controle = verifierCertificat({
     montantTTC: facture.montantTTC,
+    timbreFiscal: facture.timbreFiscal ?? undefined,
     typePrestataire: facture.typePrestataire,
   });
   if (!controle.possible) {
@@ -110,6 +111,7 @@ export async function emettreCertificatRAS(
   const charte = await chartePourModele("CERTIFICAT_RAS");
   const detail = detailRetenue({
     montantTTC: facture.montantTTC,
+    timbreFiscal: facture.timbreFiscal ?? undefined,
     typePrestataire: facture.typePrestataire,
   });
 
@@ -137,6 +139,7 @@ export async function emettreCertificatRAS(
         factureDate: new Date(facture.date),
         natureOperation: facture.description || undefined,
         montantTTC: facture.montantTTC,
+        timbreFiscal: facture.timbreFiscal ?? undefined,
         typePrestataire: facture.typePrestataire as string,
         // À défaut de date saisie, celle de la facture : mieux vaut une date
         // exacte de l'opération que celle du jour où l'on pense à la pièce.

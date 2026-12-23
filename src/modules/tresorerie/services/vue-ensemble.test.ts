@@ -134,11 +134,19 @@ describe("facturesAEncaisser", () => {
     expect(r).toEqual([]);
   });
 
-  it("calcule le TTC comme l'écran Factures", () => {
+  it("donne le net à payer, timbre compris, comme l'écran Factures et le PDF", () => {
     const [f] = facturesAEncaisser(
       [{ ...base, id: "a", numero: "F-1", statut: "EMISE", echeance: new Date("2027-01-01") }],
       aujourdhui
     );
-    expect(f.montantTTC).toBe(1190);
+    expect(f.montantTTC).toBe(1191);
+  });
+
+  it("écarte une facture entièrement annulée par avoir", () => {
+    const liste = facturesAEncaisser(
+      [{ ...base, id: "a", numero: "F-1", statut: "EMISE", avoirsHT: 1000, echeance: new Date("2027-01-01") }],
+      aujourdhui
+    );
+    expect(liste).toEqual([]);
   });
 });
