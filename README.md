@@ -453,6 +453,9 @@ Elles ne sont pas décoratives : chacune vient d'un problème rencontré.
   récurrentes** proposées chaque mois — voir [l'étude de l'existant](docs/etude-existant.html).
 - **Intégration de la plateforme TEJ** (retenue à la source) : exporter les
   retenues du mois au format attendu, à cadrer avec la documentation officielle.
+- **Facture électronique (TTN « El Fatoora »)** : obligatoire depuis 2026 pour
+  les prestataires de services assujettis à la TVA ; export TEIF puis signature
+  et dépôt — voir [l'étude de faisabilité](docs/etude-facture-electronique.md).
 - **Taux et seuils fiscaux.** Ils sont corrects pour la Tunisie au moment de
   l'écriture et paramétrables, mais ce sont des valeurs de droit : à
   reverifier à chaque loi de finances.

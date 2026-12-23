@@ -47,6 +47,9 @@ next-env.d.ts
 # Documents de travail et fichiers d'assistant : gardes en local, jamais versionnes
 *.md
 !/README.md
+# Livrables cités par le README : versionnés (le reste des docs .md reste local)
+!/docs/audit-securite.md
+!/docs/etude-*.md
 .claude/
 CLAUDE.md
 
