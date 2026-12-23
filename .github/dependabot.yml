@@ -20,6 +20,10 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Le pilote mongodb suit la plage imposée par mongoose (~7.9) : une
+      # version mineure plus récente installerait deux pilotes incompatibles.
+      - dependency-name: "mongodb"
+        update-types: ["version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
