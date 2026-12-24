@@ -502,7 +502,7 @@ export function DataTable<T>({
                       ))}
                       {actionsLigne && actionsEnColonne ? (
                         <td className="w-20 pr-2">
-                          <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                          <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                             {actionsLigne(ligne)}
                           </div>
                         </td>
@@ -514,8 +514,12 @@ export function DataTable<T>({
                          * sa place — 200 px pour « Encaisser » et cinq icônes —
                          * et faisait déborder le tableau sur un écran portable.
                          */
-                        <td className="sticky right-0 w-0 p-0">
-                          <div className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 opacity-0 shadow-sm transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+                        /*
+                         * Sur un écran tactile, rien ne se survole : les actions
+                         * y deviennent une vraie colonne, toujours visible.
+                         */
+                        <td className="sticky right-0 w-0 p-0 [@media(hover:none)]:static [@media(hover:none)]:w-auto [@media(hover:none)]:px-1">
+                          <div className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 opacity-0 shadow-sm transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:static [@media(hover:none)]:translate-y-0 [@media(hover:none)]:justify-end [@media(hover:none)]:border-0 [@media(hover:none)]:bg-transparent [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none">
                             {actionsLigne(ligne)}
                           </div>
                         </td>

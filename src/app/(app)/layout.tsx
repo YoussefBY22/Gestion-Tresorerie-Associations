@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { PaletteCommandes } from "@/components/layout/palette-commandes";
 import { auth } from "@/auth";
 import { connectDb } from "@/lib/db";
 import { VisiteGuidee } from "@/modules/core/components/visite-guidee";
@@ -67,6 +68,7 @@ export default async function AppLayout({
         <div className="mx-auto max-w-screen-2xl">{children}</div>
       </main>
       <VisiteGuidee />
+      <PaletteCommandes entrees={entrees} />
       <Assistant />
     </div>
   );

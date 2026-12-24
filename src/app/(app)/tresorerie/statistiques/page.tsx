@@ -227,7 +227,7 @@ export default async function StatistiquesTresoreriePage() {
         aide="Calculées depuis le journal des opérations et le budget. Rien ne se saisit ici."
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Solde actuel" value={formaterDT(ind.soldeCloture)} icon={<Wallet size={18} />} principale />
         <StatCard
           label="Valeur ajoutée de l'exercice"

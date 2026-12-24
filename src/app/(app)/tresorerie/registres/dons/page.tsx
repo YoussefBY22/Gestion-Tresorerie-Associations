@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronRight, Gift } from "lucide-react";
+import { cinManquante } from "@/modules/tresorerie/services/donateurs";
 import type { Types } from "mongoose";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
@@ -87,7 +88,7 @@ export default async function RegistreDonsPage({
     erreurDb = err instanceof Error ? err.message : String(err);
   }
 
-  const sansCin = lignes.filter((l) => l.nature === "NUMERAIRE" && !l.cin).length;
+  const sansCin = lignes.filter((l) => cinManquante(l)).length;
 
   const aujourdhui = new Date().toISOString().slice(0, 10);
 

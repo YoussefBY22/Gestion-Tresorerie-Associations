@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { cinManquante } from "@/modules/tresorerie/services/donateurs";
 import { Gift, Paperclip, Pencil, TriangleAlert } from "lucide-react";
 import {
   modifierDon,
@@ -60,7 +61,8 @@ const CHAMP =
 const ICONE =
   "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
 
-const sansCin = (d: LigneDon) => d.nature === "NUMERAIRE" && !d.cin;
+// La CIN ne se demande qu'à une personne physique (pas à une fondation, une mairie…).
+const sansCin = (d: LigneDon) => cinManquante(d);
 
 /** « Origine privée » → « Privée » : la colonne dit déjà qu'il s'agit de l'origine. */
 const court = (libelle = "") => {

@@ -28,9 +28,11 @@ import {
   ScrollText,
   Settings,
   Wallet,
+  Search,
 } from "lucide-react";
 import { Marque } from "@/components/ui/marque";
 import { BoutonVisite } from "@/modules/core/components/visite-guidee";
+import { ouvrirPalette } from "@/components/layout/palette-commandes";
 import { SelecteurTheme } from "@/components/layout/selecteur-theme";
 import { cn } from "@/lib/utils";
 import { seDeconnecter } from "@/modules/core/actions/session";
@@ -224,6 +226,19 @@ export function Sidebar({
             className="ml-auto flex h-7 w-7 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-strong/[0.08] hover:text-sidebar-strong lg:hidden"
           >
             <X size={16} />
+          </button>
+        </div>
+
+        {/* Aller directement à une page ou une action (Ctrl+K). */}
+        <div className="px-2.5 pb-1">
+          <button
+            type="button"
+            onClick={ouvrirPalette}
+            className="flex h-8 w-full items-center gap-2 rounded-md border border-sidebar-strong/[0.08] px-2.5 text-[13px] text-sidebar-muted transition-colors hover:bg-sidebar-strong/[0.06] hover:text-sidebar-strong"
+          >
+            <Search size={14} aria-hidden />
+            <span className="flex-1 text-left">Aller à…</span>
+            <kbd className="text-[11px]">Ctrl K</kbd>
           </button>
         </div>
 

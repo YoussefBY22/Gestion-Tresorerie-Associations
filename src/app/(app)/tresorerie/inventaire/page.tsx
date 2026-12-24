@@ -177,7 +177,7 @@ export default async function InventairePage() {
         <AlerteDb erreur={erreurDb} />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatCard
               label="Valeur nette comptable"
               value={dt(synthese.valeurNetteTotale)}

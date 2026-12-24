@@ -311,7 +311,7 @@ export default async function VueEnsemblePage({
 
   const actions = peutEcrire ? (
     <>
-      <Link href="/tresorerie/factures">
+      <Link href="/tresorerie/factures#nouvelle">
         <Button variant="outline" size="sm">
           Nouvelle facture
         </Button>
