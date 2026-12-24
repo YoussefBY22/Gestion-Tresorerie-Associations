@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { GraduationCap, X } from "lucide-react";
-import { etapesPour, etapesPresentes, type Etape } from "@/modules/core/services/tutoriel";
+import { etapesPour, etapesPresentes, placerBulle, type Etape } from "@/modules/core/services/tutoriel";
 
 /**
  * Visite guidée de la page affichée : un cadre met en lumière l'élément,
@@ -38,6 +38,9 @@ export function VisiteGuidee() {
   const [etapes, setEtapes] = useState<Etape[] | null>(null);
   const [index, setIndex] = useState(0);
   const [cadre, setCadre] = useState<DOMRect | null>(null);
+  // Hauteur réelle de la bulle (mesurée après rendu ; elle dépend du texte).
+  const bulle = useRef<HTMLDivElement>(null);
+  const [hauteurBulle, setHauteurBulle] = useState(170);
   const dejaVue = useSyncExternalStore(
     () => () => {},
     () => localStorage.getItem(CLE_VUE) === "1",
@@ -94,14 +97,25 @@ export function VisiteGuidee() {
     };
   }, [etapes, index, fermer]);
 
+  useLayoutEffect(() => {
+    const h = bulle.current?.offsetHeight;
+    if (h && Math.abs(h - hauteurBulle) > 1) setHauteurBulle(h);
+  }, [etapes, index, cadre, hauteurBulle]);
+
   if (!etapes || !cadre) return null;
   const etape = etapes[index];
   const marge = 6;
   const bulleLargeur = Math.min(320, window.innerWidth - 24);
-  const dessous = cadre.bottom + 180 < window.innerHeight;
-  const gauche = Math.min(Math.max(12, cadre.left + cadre.width / 2 - bulleLargeur / 2), window.innerWidth - bulleLargeur - 12);
-  const flecheX = Math.min(bulleLargeur - 20, Math.max(20, cadre.left + cadre.width / 2 - gauche));
+  const place = placerBulle(cadre, { largeur: bulleLargeur, hauteur: hauteurBulle }, { largeur: window.innerWidth, hauteur: window.innerHeight }, marge + 12);
   const derniere = index === etapes.length - 1;
+  const fleche =
+    place.fleche === undefined
+      ? null
+      : place.cote === "dessous"
+        ? { left: place.fleche - 6, top: -7, borderLeftWidth: 1, borderTopWidth: 1 }
+        : place.cote === "dessus"
+          ? { left: place.fleche - 6, bottom: -7, borderRightWidth: 1, borderBottomWidth: 1 }
+          : { top: place.fleche - 6, left: -7, borderLeftWidth: 1, borderBottomWidth: 1 };
 
   return (
     <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Visite guidée">
@@ -119,23 +133,11 @@ export function VisiteGuidee() {
         }}
       />
       <div
+        ref={bulle}
         className="absolute rounded-xl border border-border bg-card p-4 text-sm shadow-xl"
-        style={{
-          width: bulleLargeur,
-          left: gauche,
-          ...(dessous
-            ? { top: cadre.bottom + marge + 12 }
-            : { top: cadre.top - marge - 12, transform: "translateY(-100%)" }),
-        }}
+        style={{ width: bulleLargeur, left: place.left, top: place.top }}
       >
-        <span
-          aria-hidden
-          className="absolute h-3 w-3 rotate-45 border-border bg-card"
-          style={{
-            left: flecheX - 6,
-            ...(dessous ? { top: -7, borderLeftWidth: 1, borderTopWidth: 1 } : { bottom: -7, borderRightWidth: 1, borderBottomWidth: 1 }),
-          }}
-        />
+        {fleche ? <span aria-hidden className="absolute h-3 w-3 rotate-45 border-border bg-card" style={fleche} /> : null}
         <div className="flex items-start justify-between gap-2">
           <p className="font-semibold">{etape.titre}</p>
           <button type="button" onClick={fermer} aria-label="Fermer la visite" className="-mr-1 -mt-1 rounded p-1 text-muted-foreground hover:bg-muted">

@@ -60,3 +60,39 @@ export function etapesPour(chemin: string): Etape[] {
 export function etapesPresentes(etapes: Etape[], present: (cible: string) => boolean): Etape[] {
   return etapes.filter((e) => present(e.cible));
 }
+
+type Rect = { top: number; left: number; bottom: number; right: number; width: number; height: number };
+type Taille = { largeur: number; hauteur: number };
+export type PlacementBulle = {
+  cote: "dessous" | "dessus" | "droite" | "dedans";
+  top: number;
+  left: number;
+  /** Position de la flèche le long du bord (absente quand la bulle est posée sur l'élément). */
+  fleche?: number;
+};
+
+/**
+ * Où poser la bulle de la visite : sous l'élément, sinon au-dessus, sinon à
+ * sa droite (élément très haut, comme la barre latérale), sinon par-dessus,
+ * en bas de l'écran. La bulle reste toujours entière dans la fenêtre.
+ */
+export function placerBulle(cadre: Rect, bulle: Taille, vue: Taille, ecart = 18): PlacementBulle {
+  const bord = 12;
+  const borne = (v: number, min: number, max: number) => Math.min(Math.max(v, min), Math.max(min, max));
+  const left = borne(cadre.left + cadre.width / 2 - bulle.largeur / 2, bord, vue.largeur - bulle.largeur - bord);
+  const flecheH = borne(cadre.left + cadre.width / 2 - left, 20, bulle.largeur - 20);
+  if (cadre.bottom + ecart + bulle.hauteur + bord <= vue.hauteur) {
+    return { cote: "dessous", top: cadre.bottom + ecart, left, fleche: flecheH };
+  }
+  if (cadre.top - ecart - bulle.hauteur >= bord) {
+    return { cote: "dessus", top: cadre.top - ecart - bulle.hauteur, left, fleche: flecheH };
+  }
+  if (cadre.right + ecart + bulle.largeur + bord <= vue.largeur) {
+    // Vise le haut de la partie visible de l'élément (son premier lien).
+    const haut = Math.max(cadre.top, 0);
+    const centre = (haut + Math.min(cadre.bottom, vue.hauteur, haut + 80)) / 2;
+    const top = borne(centre - 32, bord, vue.hauteur - bulle.hauteur - bord);
+    return { cote: "droite", top, left: cadre.right + ecart, fleche: borne(centre - top, 16, bulle.hauteur - 16) };
+  }
+  return { cote: "dedans", top: borne(vue.hauteur - bulle.hauteur - bord, bord, vue.hauteur), left };
+}
