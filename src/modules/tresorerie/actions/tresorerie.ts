@@ -25,6 +25,9 @@ import {
   PERIODICITES,
 } from "@/modules/tresorerie/models";
 import { ProjetModel } from "@/modules/base/models";
+import { MOTIFS_FACTURE } from "@/modules/base/constantes";
+import { affairePourFacture, trouverOuCreerClient } from "@/modules/tresorerie/services/affaires";
+import { emettreFacturePdf } from "@/modules/tresorerie/actions/recus";
 import {
   calculerSolde,
   numeroFacture,
@@ -287,23 +290,87 @@ export async function creerFacture(
   formData: FormData
 ): Promise<{ ok: boolean; message: string }> {
   const session = await exigerPermission("tresorerie", "ecrire");
-  const donnees = z
+  const texte = (cle: string) => {
+    const v = formData.get(cle);
+    return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
+  };
+  const lu = z
     .object({
-      projetId: z.string().min(1),
+      projetId: z.string().min(1).optional(),
+      motif: z.enum(MOTIFS_FACTURE).optional(),
+      objet: z.string().trim().min(2).max(160).optional(),
+      clientId: z.string().min(1).optional(),
+      organisation: z.string().trim().min(2).max(160).optional(),
+      adresse: z.string().trim().max(300).optional(),
+      matriculeFiscal: z.string().trim().max(50).optional(),
+      email: z.string().trim().max(160).optional(),
+      telephone: z.string().trim().max(40).optional(),
       montantHT: z.coerce.number().min(0.01),
       tauxTVA: z.coerce.number().min(0).max(100),
-      echeance: z.coerce.date(),
+      emission: z.coerce.date().optional(),
+      echeance: z.coerce.date().optional(),
     })
-    .parse({
-      projetId: formData.get("projetId"),
+    .safeParse({
+      projetId: texte("projetId"),
+      motif: texte("motif"),
+      objet: texte("objet"),
+      clientId: texte("clientId"),
+      organisation: texte("organisation"),
+      adresse: texte("adresse"),
+      matriculeFiscal: texte("matriculeFiscal"),
+      email: texte("email"),
+      telephone: texte("telephone"),
       montantHT: formData.get("montantHT"),
       tauxTVA: formData.get("tauxTVA") || 19,
-      echeance: formData.get("echeance"),
+      emission: texte("emission"),
+      echeance: texte("echeance"),
     });
+  if (!lu.success) {
+    return { ok: false, message: "Vérifiez la saisie : un montant positif, un objet d'au moins 2 caractères et un client." };
+  }
+  const donnees = lu.data;
+  // Date de la facture : aujourd'hui par défaut ; échéance à 30 jours si non précisée.
+  const emission = donnees.emission ?? new Date();
+  const echeance = donnees.echeance ?? new Date(emission.getTime() + 30 * 86_400_000);
+  if (echeance < emission) return { ok: false, message: "L'échéance ne peut pas précéder la date de la facture." };
 
   await connectDb();
   const mandat = await mandatActifRequis();
-  const projet = await ProjetModel.findById(donnees.projetId);
+
+  /*
+   * Deux façons de facturer : un projet déjà ouvert, ou un motif (sponsoring,
+   * location, vente…) avec son client et son objet — l'affaire est alors
+   * ouverte au registre des clients du même geste.
+   */
+  let projetId = donnees.projetId;
+  const nouveautes: string[] = [];
+  if (!projetId) {
+    if (!donnees.motif || !donnees.objet) {
+      return { ok: false, message: "Choisissez un projet, ou indiquez le motif et l'objet de la facture." };
+    }
+    const coordonnees = {
+      adresse: donnees.adresse,
+      matriculeFiscal: donnees.matriculeFiscal,
+      email: donnees.email,
+      telephone: donnees.telephone,
+    };
+    const client = await trouverOuCreerClient(mandat._id, {
+      clientId: donnees.clientId,
+      organisation: donnees.organisation,
+      ...coordonnees,
+    });
+    if (!client.ok) return client;
+    const affaire = await affairePourFacture(mandat._id, {
+      client: client.id,
+      objet: donnees.objet,
+      motif: donnees.motif,
+      montantHT: donnees.montantHT,
+      coordonnees,
+    });
+    projetId = String(affaire.id);
+    if (client.cree) nouveautes.push(`${client.nom} ajouté au registre des clients.`);
+  }
+  const projet = await ProjetModel.findById(projetId);
   if (!projet) return { ok: false, message: "Projet introuvable." };
 
   // L'état de facturation du projet, pour dire la vérité dans le compte rendu
@@ -330,8 +397,18 @@ export async function creerFacture(
     numero: numeroFacture(mandat.annee, sequence),
     montantHT: donnees.montantHT,
     tauxTVA: donnees.tauxTVA,
-    echeance: donnees.echeance,
+    emission,
+    echeance,
   });
+
+  // Le PDF part avec la facture : rien à rééditer à la main avant de l'envoyer.
+  try {
+    const pdf = new FormData();
+    pdf.set("factureId", String(facture._id));
+    await emettreFacturePdf(pdf);
+  } catch (err) {
+    nouveautes.push(`PDF non généré (${err instanceof Error ? err.message : String(err)}) : bouton PDF de la ligne.`);
+  }
 
   await journaliser(session, {
     action: "tresorerie.creerFacture",
@@ -359,6 +436,7 @@ export async function creerFacture(
       reste !== null && reste > 0
         ? `Reste à facturer sur ce projet : ${dt(reste)} HT.`
         : null,
+      ...nouveautes,
     ]
       .filter(Boolean)
       .join("\n"),

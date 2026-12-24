@@ -7,12 +7,11 @@ import { exigerModuleEtPermission } from "@/lib/autorisation";
 import { journaliser } from "@/modules/core/services/journal";
 import { MandatModel } from "@/modules/core/models";
 import {
-  ClientModel,
   ProjetModel,
   STATUTS_PROJET,
   TYPES_PROJET,
 } from "@/modules/base/models";
-import { FicheClientModel } from "@/modules/tresorerie/models";
+import { ouvrirFicheClient, trouverOuCreerClient } from "@/modules/tresorerie/services/affaires";
 import { dt } from "@/lib/montants";
 
 /**
@@ -123,74 +122,20 @@ export async function creerAffaire(
     };
   }
 
-  /*
-   * Le client, retrouvé ou créé. La recherche se fait sur le nom exact à la
-   * casse près (`^…$` ancré, insensible) : un `contains` rapprocherait
-   * « Société Alpha » et « Alpha », qui sont deux clients différents.
-   */
-  let clientId = d.clientId;
-  let nomClient = "";
-  let clientCree = false;
-
-  if (clientId) {
-    const existant = await ClientModel.findOne({
-      _id: clientId,
-      mandat: mandat._id,
-    })
-      .select("_id organisation")
-      .lean();
-    if (!existant) {
-      return {
-        ok: false,
-        message: "Ce client n'existe pas sur l'exercice en cours.",
-      };
-    }
-    nomClient = existant.organisation;
-    // Les coordonnées saisies complètent la fiche du client existant, sans
-    // écraser ce qui y est déjà : on ne vide pas un champ renseigné par
-    // quelqu'un d'autre parce qu'on l'a laissé vide dans ce formulaire.
-    const complements = Object.fromEntries(
-      Object.entries({
-        contact: d.contact,
-        email: d.email,
-        telephone: d.telephone,
-        adresse: d.adresse,
-        matriculeFiscal: d.matriculeFiscal,
-      }).filter(([, v]) => v !== undefined)
-    );
-    if (Object.keys(complements).length) {
-      await ClientModel.updateOne({ _id: clientId }, { $set: complements });
-    }
-  } else {
-    const organisation = d.organisation as string;
-    const deja = await ClientModel.findOne({
-      mandat: mandat._id,
-      organisation: {
-        $regex: `^${organisation.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-        $options: "i",
-      },
-    })
-      .select("_id organisation")
-      .lean();
-
-    if (deja) {
-      clientId = String(deja._id);
-      nomClient = deja.organisation;
-    } else {
-      const cree = await ClientModel.create({
-        mandat: mandat._id,
-        organisation,
-        contact: d.contact,
-        email: d.email,
-        telephone: d.telephone,
-        adresse: d.adresse,
-        matriculeFiscal: d.matriculeFiscal,
-      });
-      clientId = String(cree._id);
-      nomClient = cree.organisation;
-      clientCree = true;
-    }
-  }
+  // Le client, retrouvé ou créé (jamais en double).
+  const client = await trouverOuCreerClient(mandat._id, {
+    clientId: d.clientId,
+    organisation: d.organisation,
+    contact: d.contact,
+    email: d.email,
+    telephone: d.telephone,
+    adresse: d.adresse,
+    matriculeFiscal: d.matriculeFiscal,
+  });
+  if (!client.ok) return client;
+  const clientId = client.id;
+  const nomClient = client.nom;
+  const clientCree = client.cree;
 
   /*
    * Deux projets de même nom pour le même client sur le même exercice : c'est
@@ -232,21 +177,13 @@ export async function creerAffaire(
    * Les créer plus tard, c'est émettre une première facture avec ces champs
    * vides — et une facture tunisienne les exige.
    */
-  await FicheClientModel.findOneAndUpdate(
-    { projet: projet._id },
-    {
-      $setOnInsert: {
-        mandat: mandat._id,
-        projet: projet._id,
-        contact: d.contact,
-        email: d.email,
-        telephone: d.telephone,
-        adresse: d.adresse,
-        matriculeFiscal: d.matriculeFiscal,
-      },
-    },
-    { upsert: true }
-  );
+  await ouvrirFicheClient(mandat._id, projet._id, {
+    contact: d.contact,
+    email: d.email,
+    telephone: d.telephone,
+    adresse: d.adresse,
+    matriculeFiscal: d.matriculeFiscal,
+  });
 
   await journaliser(session, {
     action: "tresorerie.affaire.creer",

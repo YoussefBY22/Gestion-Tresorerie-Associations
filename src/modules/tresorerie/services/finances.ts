@@ -1,3 +1,4 @@
+import { mandatCourt } from "@/modules/documents/services/numerotation";
 /**
  * Logique financière pure — testée sans base de données.
  * Solde (EX-TRS-04), réalisé vs prévu par ligne budgétaire (EX-TRS-02),
@@ -68,7 +69,14 @@ export function fluxSansJustificatif(flux: FluxPourCalcul[]): number {
 
 /** Numérotation continue des factures : F-2526-001 pour « 2025-2026 ». */
 export function numeroFacture(anneeMandat: string, sequence: number): string {
-  const court = anneeMandat.replace(/^(\d{2})(\d{2})-(\d{2})(\d{2})$/, "$2$4");
+  // « 2026-2027 (démo) » donnait « F-2026-2027 (démo)-013 » : l'année
+  // courte se cherche dans le nom, comme pour les autres pièces.
+  let court: string;
+  try {
+    court = mandatCourt(anneeMandat);
+  } catch {
+    court = anneeMandat.replace(/\W+/g, "");
+  }
   return `F-${court}-${String(sequence).padStart(3, "0")}`;
 }
 

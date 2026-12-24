@@ -40,6 +40,7 @@ describe("Finances — solde et budget", () => {
   it("numérotation continue des factures par mandat", () => {
     expect(numeroFacture("2025-2026", 1)).toBe("F-2526-001");
     expect(numeroFacture("2025-2026", 42)).toBe("F-2526-042");
+    expect(numeroFacture("2026-2027 (démo)", 13)).toBe("F-2627-013");
   });
 });
 

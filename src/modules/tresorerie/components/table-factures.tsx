@@ -35,6 +35,8 @@ export type FactureLigne = {
   numero: string;
   client: string;
   projet: string;
+  /** Motif de la facture : Projet, Sponsoring, Location… */
+  motif: string;
   montantHT: number;
   tauxTVA: number;
   timbreFiscal: number;
@@ -129,11 +131,12 @@ export function TableFactures({
     },
     {
       cle: "projet",
-      libelle: "Projet",
+      libelle: "Objet",
       valeurTri: (f) => f.projet.toLowerCase(),
-      valeurCsv: (f) => f.projet,
+      valeurCsv: (f) => `${f.motif} — ${f.projet}`,
       rendu: (f) => (
-        <span className="text-muted-foreground" title={f.projet}>
+        <span className="text-muted-foreground" title={`${f.motif} — ${f.projet}`}>
+          {f.motif !== "Projet" ? <span className="mr-1.5 text-foreground">{f.motif}</span> : null}
           {f.projet}
         </span>
       ),
@@ -202,6 +205,14 @@ export function TableFactures({
         { valeur: "PAYEE", libelle: "Payée" },
       ],
       predicat: (f, v) => (v === "RETARD" ? f.enRetard : f.statut === v),
+    },
+    {
+      cle: "motif",
+      libelle: "Motif",
+      options: [...new Set(factures.map((f) => f.motif))]
+        .sort((a, b) => a.localeCompare(b, "fr"))
+        .map((m) => ({ valeur: m, libelle: m })),
+      predicat: (f, v) => f.motif === v,
     },
     {
       cle: "client",
@@ -302,7 +313,7 @@ export function TableFactures({
       lignes={factures}
       cleLigne={(f) => f.id}
       colonnes={colonnes}
-      rechercheTexte={(f) => `${f.numero} ${f.client} ${f.projet}`}
+      rechercheTexte={(f) => `${f.numero} ${f.client} ${f.projet} ${f.motif}`}
       placeholderRecherche="Rechercher un numéro, un client"
       filtres={filtres}
       cleMemoire="factures"

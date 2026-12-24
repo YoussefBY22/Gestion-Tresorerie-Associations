@@ -17,10 +17,8 @@ import {
   FormulaireFacture,
   type ProjetAFacturer,
 } from "@/modules/tresorerie/components/formulaire-facture";
-import {
-  NouvelleAffaire,
-  type ClientConnu,
-} from "@/modules/tresorerie/components/nouvelle-affaire";
+import { type ClientConnu } from "@/modules/tresorerie/components/nouvelle-affaire";
+import { LIBELLES_TYPE_PROJET } from "@/modules/base/constantes";
 import { etatFacturationProjet } from "@/modules/tresorerie/services/facturation-projet";
 import {
   TableFactures,
@@ -60,9 +58,9 @@ export default async function FacturesPage({
     emission: Date;
     echeance: Date;
     statut: string;
-    projet: { _id?: unknown; nom: string; client?: { organisation?: string } | null } | null;
+    projet: { _id?: unknown; nom: string; type?: string; client?: { organisation?: string } | null } | null;
   }[] = [];
-  let projets: { _id: unknown; nom: string; caSigne?: number | null }[] = [];
+  let projets: { _id: unknown; nom: string; caSigne?: number | null; type?: string; client?: unknown }[] = [];
   let projetsAFacturer: ProjetAFacturer[] = [];
   let clientsConnus: ClientConnu[] = [];
   let pdfParFacture = new Map<string, string>();
@@ -80,7 +78,7 @@ export default async function FacturesPage({
         .sort({ emission: -1 })
         .populate({
           path: "projet",
-          select: "nom client",
+          select: "nom client type",
           populate: { path: "client", select: "organisation" },
         })
         .lean()) as unknown as typeof factures;
@@ -91,7 +89,7 @@ export default async function FacturesPage({
           .lean()
       ).map((c) => ({ id: String(c._id), organisation: c.organisation }));
       projets = (await ProjetModel.find({ mandat: mandatActif._id })
-        .select("nom caSigne")
+        .select("nom caSigne type client")
         .sort({ nom: 1 })
         .lean()) as unknown as typeof projets;
 
@@ -144,6 +142,8 @@ export default async function FacturesPage({
         return {
           id: String(p._id),
           nom: p.nom,
+          type: p.type ?? "PRESTATION",
+          clientId: String(p.client ?? ""),
           etat: etatFacturationProjet({
             caSigne: p.caSigne,
             facturesHT: sesFactures.map((f) => f.montantHT),
@@ -183,6 +183,7 @@ export default async function FacturesPage({
       numero: f.numero,
       client: f.projet?.client?.organisation ?? "—",
       projet: f.projet?.nom ?? "—",
+      motif: LIBELLES_TYPE_PROJET[f.projet?.type ?? "PRESTATION"] ?? "Projet",
       montantHT: f.montantHT,
       tauxTVA: f.tauxTVA,
       timbreFiscal: f.timbreFiscal ?? 1,
@@ -240,23 +241,11 @@ export default async function FacturesPage({
         actions={
           peutEcrire ? (
             <BoutonPanneau libelle="Nouvelle facture" ancre="nouvelle">
-              <div className="space-y-6">
-                {projetsAFacturer.length === 0 ? (
-                  <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-                    Aucune affaire à facturer sur cet exercice.
-                  </p>
-                ) : (
-                  <FormulaireFacture projets={projetsAFacturer} />
-                )}
-                <div className="border-t border-border pt-4">
-                  <NouvelleAffaire
-                    clients={clientsConnus}
-                    libelleBouton={
-                      projetsAFacturer.length === 0 ? "Créer une affaire" : "Nouvelle affaire"
-                    }
-                  />
-                </div>
-              </div>
+              <FormulaireFacture
+                projets={projetsAFacturer}
+                clients={clientsConnus}
+                aujourdhui={new Date().toLocaleDateString("sv-SE", { timeZone: "Africa/Tunis" })}
+              />
             </BoutonPanneau>
           ) : undefined
         }

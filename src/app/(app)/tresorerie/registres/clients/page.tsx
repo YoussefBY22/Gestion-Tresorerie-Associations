@@ -9,7 +9,8 @@ import { MandatModel } from "@/modules/core/models";
 import { ClientModel } from "@/modules/base/models";
 import { ProjetModel } from "@/modules/base/models";
 import { DocumentModel } from "@/modules/documents/models";
-import { FactureModel, FicheClientModel } from "@/modules/tresorerie/models";
+import { AvoirModel, FactureModel, FicheClientModel } from "@/modules/tresorerie/models";
+import { netAPayerFacture } from "@/modules/tresorerie/services/fiscal";
 import {
   TableauClients,
   type LigneClient,
@@ -84,11 +85,15 @@ export default async function RegistreClientsPage() {
           .select("_id reference modele objetId")
           .lean(),
         FactureModel.find({ projet: { $in: projetIds } })
-          .select("projet montantHT tauxTVA statut")
+          .select("_id projet montantHT tauxTVA timbreFiscal statut")
           .lean(),
         FicheClientModel.find({ projet: { $in: projetIds } }).lean(),
       ]);
 
+      const avoirsParFacture = new Map<string, number>();
+      for (const a of await AvoirModel.find({ facture: { $in: factures.map((f) => f._id) } }).select("facture montantHT").lean()) {
+        avoirsParFacture.set(String(a.facture), (avoirsParFacture.get(String(a.facture)) ?? 0) + a.montantHT);
+      }
       const nomClient = new Map(
         clients.map((c) => [String(c._id), c.organisation])
       );
@@ -107,14 +112,21 @@ export default async function RegistreClientsPage() {
         const impayees = factures.filter(
           (f) => String(f.projet) === String(p._id) && f.statut === "EMISE"
         );
-        const creance = impayees.length
-          ? Math.round(
-              impayees.reduce(
-                (s, f) => s + f.montantHT * (1 + (f.tauxTVA ?? 0) / 100),
-                0
-              ) * 1000
-            ) / 1000
-          : 0;
+        // Net à payer de chaque facture : timbre compris, avoirs déduits (comme le PDF).
+        const creance =
+          Math.round(
+            impayees.reduce(
+              (s, f) =>
+                s +
+                netAPayerFacture({
+                  montantHT: f.montantHT,
+                  tauxTVA: f.tauxTVA,
+                  timbreFiscal: f.timbreFiscal,
+                  avoirsHT: avoirsParFacture.get(String(f._id)) ?? 0,
+                }),
+              0
+            ) * 1000
+          ) / 1000;
 
         return {
           projetId: String(p._id),
