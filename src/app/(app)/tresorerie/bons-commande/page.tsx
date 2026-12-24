@@ -155,7 +155,7 @@ export default async function BonsCommandePage() {
     <div>
       <PageHeader
         title="Bons de commande"
-        aide="Engage une dépense avant la facture : le montant compte comme engagé jusqu'à la réception."
+        aide="À envoyer au fournisseur avant un achat important (traiteur, impression, location, matériel). Il engage la dépense sur le budget ; le fournisseur rappelle son numéro sur sa facture ; à la livraison, marquez-le « réceptionné », puis enregistrez sa facture dans Déclarations."
         actions={
           peutEcrire ? (
             <BoutonPanneau libelle="Nouveau bon" titre="Nouveau bon de commande" ancre="nouveau">

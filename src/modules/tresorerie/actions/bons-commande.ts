@@ -11,6 +11,7 @@ import {
   FournisseurModel,
 } from "@/modules/tresorerie/models";
 import { emettreDocument } from "@/modules/documents/services/emission";
+import { identiteJE } from "@/modules/documents/services/identite-je";
 import { construireBonCommande } from "@/modules/documents/services/gabarits/bon-commande";
 import {
   peutChangerStatut,
@@ -136,6 +137,10 @@ export async function emettreBonCommande(
       livraisonPrevue: donnees.livraisonPrevue,
       mandat: mandat.annee,
       emetteur: session.user?.name ?? undefined,
+      acheteur: await (async () => {
+        const id = await identiteJE();
+        return { nom: id.emetteurJE, adresse: id.adresseJE, matriculeFiscal: id.matriculeFiscal, telephone: id.telephoneJE, email: id.emailJE };
+      })(),
     },
     gabarit: (d, ref) => construireBonCommande({ ...d, reference: ref }),
   });

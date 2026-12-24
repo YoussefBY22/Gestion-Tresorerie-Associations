@@ -41,6 +41,11 @@ export type DonneesBonCommande = {
   livraisonPrevue?: Date;
   mandat: string;
   emetteur?: string;
+  /**
+   * L'association qui commande : le fournisseur doit savoir à qui facturer
+   * (nom, adresse, matricule fiscal) et qui joindre.
+   */
+  acheteur?: { nom?: string; adresse?: string; matriculeFiscal?: string; telephone?: string; email?: string };
   filigrane?: string;
 };
 
@@ -71,6 +76,23 @@ export function construireBonCommande(
     mentionPied:
       "Association à but non lucratif régie par le décret-loi n° 2011-88.",
     blocs: [
+      ...(d.acheteur && (d.acheteur.nom || d.acheteur.adresse || d.acheteur.matriculeFiscal)
+        ? [
+            { type: "section" as const, titre: "Acheteur" },
+            {
+              type: "champs" as const,
+              colonnes: 2 as const,
+              items: [
+                ...(d.acheteur.nom ? [{ label: "Association", valeur: d.acheteur.nom }] : []),
+                ...(d.acheteur.matriculeFiscal ? [{ label: "Matricule fiscal", valeur: d.acheteur.matriculeFiscal }] : []),
+                ...(d.acheteur.adresse ? [{ label: "Adresse de facturation et de livraison", valeur: d.acheteur.adresse }] : []),
+                ...([d.acheteur.telephone, d.acheteur.email].some(Boolean)
+                  ? [{ label: "Contact", valeur: [d.acheteur.telephone, d.acheteur.email].filter(Boolean).join(" · ") }]
+                  : []),
+              ],
+            },
+          ]
+        : []),
       { type: "section", titre: "Fournisseur" },
       {
         type: "champs",
@@ -143,13 +165,14 @@ export function construireBonCommande(
         titre: "Portée de ce bon",
         texte:
           "Ce bon vaut engagement de commande : il n'est ni une facture, ni une demande de paiement. " +
+          `Merci de rappeler son numéro (${numero}) sur votre facture et sur le bon de livraison. ` +
           "Le règlement interviendra sur présentation de votre facture, après réception conforme.",
       },
       ...(d.emetteur
         ? [
             {
               type: "signatures" as const,
-              cases: [{ role: "Le Trésorier", nom: d.emetteur }],
+              cases: [{ role: "Le Trésorier — signature et cachet", nom: d.emetteur }],
             },
           ]
         : []),

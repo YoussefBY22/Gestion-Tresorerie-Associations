@@ -22,6 +22,26 @@ function texte(d: DonneesBonCommande): string {
 }
 
 describe("construireBonCommande", () => {
+  it("porte les coordonnées de l'association acheteuse et demande le numéro sur la facture", () => {
+    const s = construireBonCommande({
+      ...base,
+      acheteur: { nom: "Mon association", adresse: "12 rue de l'Exemple, Tunis", matriculeFiscal: "1234567A/A/M/000", telephone: "", email: "contact@exemple.org" },
+    });
+    expect(s.blocs.some((b) => b.type === "section" && b.titre === "Acheteur")).toBe(true);
+    const champs = s.blocs.flatMap((b) => (b.type === "champs" ? b.items : []));
+    expect(champs).toEqual(expect.arrayContaining([
+      { label: "Association", valeur: "Mon association" },
+      { label: "Matricule fiscal", valeur: "1234567A/A/M/000" },
+      { label: "Contact", valeur: "contact@exemple.org" },
+    ]));
+    const encadre = s.blocs.find((b) => b.type === "encadre");
+    expect(encadre && "texte" in encadre && encadre.texte).toContain("sur votre facture");
+  });
+
+  it("n'ajoute pas de section Acheteur sans coordonnées", () => {
+    expect(construireBonCommande(base).blocs.some((b) => b.type === "section" && b.titre === "Acheteur")).toBe(false);
+  });
+
   it("porte le titre et la référence", () => {
     const s = construireBonCommande(base);
     expect(s.titre).toBe("Bon de commande");
