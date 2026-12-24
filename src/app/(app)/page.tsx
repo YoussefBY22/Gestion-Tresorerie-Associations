@@ -44,6 +44,7 @@ import {
   CourbeSolde,
 } from "@/modules/tresorerie/components/graphiques-tresorerie";
 import { PageHeader } from "@/components/ui/page-header";
+import { FiltresVueEnsemble } from "@/modules/tresorerie/components/filtres-vue-ensemble";
 import { Button } from "@/components/ui/button";
 import { AlerteDb } from "@/components/ui/alerte-db";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -67,6 +68,7 @@ export const dynamic = "force-dynamic";
  */
 
 const DATE_COURTE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+const DATE_JOUR = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 
 function initiales(nom: string): string {
   const mots = nom.trim().split(/\s+/).filter(Boolean);
@@ -120,13 +122,21 @@ function EnteteCarte({
   );
 }
 
-export default async function VueEnsemblePage() {
+export default async function VueEnsemblePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ exercice?: string; du?: string; au?: string }>;
+}) {
+  const filtres = await searchParams;
   const session = await auth();
   const peutEcrire = can(session?.user?.roles, "tresorerie", "ecrire");
   const aujourdhui = new Date();
 
   type Donnees = {
-    mandat: { annee: string; debut: Date; fin: Date };
+    mandat: { id: string; annee: string; debut: Date; fin: Date; actif: boolean };
+    exercices: { id: string; annee: string; actif: boolean }[];
+    /** Fenêtre affichée : l'exercice entier ou la période choisie. */
+    fenetre: { debut: Date; fin: Date; filtree: boolean };
     aBudget: boolean;
     seuil: number | null;
     soldes: { caisse: number; banque: number; total: number };
@@ -146,8 +156,17 @@ export default async function VueEnsemblePage() {
 
   try {
     await connectDb();
-    const mandat: { _id: Types.ObjectId; annee: string; debut: Date; fin: Date } | null =
-      await MandatModel.findOne({ statut: "ACTIF" }).select("_id annee debut fin").lean();
+    // L'exercice affiché : l'actif, ou celui choisi dans les filtres (pour
+    // cette page seulement — le reste de l'application reste sur l'actif).
+    const exercices = (await MandatModel.find().select("_id annee statut debut").sort({ debut: -1 }).lean()).map((m) => ({
+      id: String(m._id),
+      annee: m.annee,
+      actif: m.statut === "ACTIF",
+    }));
+    const choisi = filtres.exercice && /^[a-f\d]{24}$/i.test(filtres.exercice) ? filtres.exercice : null;
+    const mandat: { _id: Types.ObjectId; annee: string; debut: Date; fin: Date; statut?: string } | null =
+      (choisi ? await MandatModel.findById(choisi).select("_id annee debut fin statut").lean() : null) ??
+      (await MandatModel.findOne({ statut: "ACTIF" }).select("_id annee debut fin statut").lean());
 
     if (!mandat) {
       sansExercice = true;
@@ -204,13 +223,33 @@ export default async function VueEnsemblePage() {
         caisse: caisseInitiale,
         banque: (budget?.soldeInitial ?? 0) - caisseInitiale,
       };
-      const calcules = soldesParCompte(initiaux, flux, mouvements);
-      const banque = soldeBancaireRetenu(calcules.banque, releve);
+      // Fenêtre : l'exercice jusqu'à aujourd'hui, ou la période demandée.
+      const lireJour = (v?: string, finDeJour = false) => {
+        if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+        const j = new Date(`${v}T${finDeJour ? "23:59:59" : "00:00:00"}`);
+        return Number.isNaN(j.getTime()) ? null : j;
+      };
+      const du = lireJour(filtres.du);
+      const au = lireJour(filtres.au, true);
+      const debutExercice = new Date(mandat.debut);
+      const finExercice = new Date(mandat.fin);
+      const debut = du && du > debutExercice ? du : debutExercice;
+      let finFenetre = aujourdhui < finExercice ? aujourdhui : finExercice;
+      if (au && au < finFenetre) finFenetre = au;
+      if (finFenetre < debut) finFenetre = debut;
+      const filtree = Boolean(du || au);
+      const dansFenetre = <T extends { date: Date }>(x: T) => x.date >= debut && x.date <= finFenetre;
 
-      const debut = new Date(mandat.debut);
-      const finFenetre = aujourdhui < new Date(mandat.fin) ? aujourdhui : new Date(mandat.fin);
-      const serie = serieSolde(initiaux, flux, mouvements, debut, finFenetre);
-      const finMoisPrecedent = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), 0);
+      // Le solde est celui de la fin de la fenêtre ; le relevé ne fait foi que
+      // pour aujourd'hui (une période passée se lit au journal).
+      const calcules = soldesParCompte(initiaux, flux, mouvements, finFenetre);
+      const aJour = !au && mandat.statut === "ACTIF";
+      const banque = aJour ? soldeBancaireRetenu(calcules.banque, releve) : { valeur: calcules.banque, source: "CALCULE" as const };
+
+      const joursFenetre = (finFenetre.getTime() - debut.getTime()) / 86_400_000;
+      const serie = serieSolde(initiaux, flux, mouvements, debut, finFenetre, joursFenetre > 120 ? 7 : joursFenetre > 35 ? 2 : 1);
+      const finMoisPrecedent = new Date(finFenetre.getFullYear(), finFenetre.getMonth(), 0);
+      const fluxFenetre = flux.filter(dansFenetre);
 
       const lignesBudget = (budget?.lignes ?? [])
         .filter((l) => l.section in SENS_SECTION_BUDGET)
@@ -220,11 +259,18 @@ export default async function VueEnsemblePage() {
             SENS_SECTION_BUDGET[l.section as keyof typeof SENS_SECTION_BUDGET] === "RECETTE"
               ? ("PRODUIT" as const)
               : ("CHARGE" as const),
-          prevu: (l.valeursMensuelles ?? []).reduce((s: number, v: number) => s + v, 0),
+          // Le prévu des seuls mois de la fenêtre (le budget est mensuel).
+          prevu: (l.valeursMensuelles ?? []).reduce((s: number, v: number, i: number) => {
+            const mois = new Date(debutExercice.getFullYear(), debutExercice.getMonth() + i, 15);
+            const dedans = mois >= new Date(debut.getFullYear(), debut.getMonth(), 1) && mois <= new Date(finFenetre.getFullYear(), finFenetre.getMonth() + 1, 0);
+            return dedans ? s + v : s;
+          }, 0),
         }));
 
       d = {
-        mandat: { annee: mandat.annee, debut, fin: new Date(mandat.fin) },
+        mandat: { id: String(mandat._id), annee: mandat.annee, debut: debutExercice, fin: finExercice, actif: mandat.statut === "ACTIF" },
+        exercices,
+        fenetre: { debut, fin: finFenetre, filtree },
         aBudget: Boolean(budget),
         seuil: budget?.seuilTresorerieMin ?? null,
         soldes: {
@@ -236,8 +282,8 @@ export default async function VueEnsemblePage() {
         serie: serie.map((p) => ({ date: p.date.toISOString(), solde: p.solde })),
         variation: variationDepuis(serie, finMoisPrecedent),
         mois: fluxParMois(flux, debut, finFenetre),
-        moisCourant: `${aujourdhui.getFullYear()}-${String(aujourdhui.getMonth() + 1).padStart(2, "0")}`,
-        sansPiece: fluxSansJustificatif(flux),
+        moisCourant: `${finFenetre.getFullYear()}-${String(finFenetre.getMonth() + 1).padStart(2, "0")}`,
+        sansPiece: fluxSansJustificatif(fluxFenetre),
         factures: facturesAEncaisser(
           facturesBrutes.map((f) => ({
             id: String(f._id),
@@ -252,7 +298,7 @@ export default async function VueEnsemblePage() {
           })),
           aujourdhui
         ),
-        budget: realiseParLigne(lignesBudget, flux)
+        budget: realiseParLigne(lignesBudget, fluxFenetre)
           .filter((l) => l.type === "CHARGE" && l.prevu > 0)
           .map((l) => ({ categorie: l.categorie, prevu: l.prevu, realise: l.realise }))
           .sort((a, b) => b.realise / b.prevu - a.realise / a.prevu)
@@ -308,7 +354,10 @@ export default async function VueEnsemblePage() {
   const { entier, decimales } = partiesMontant(d.soldes.total);
   const sousLeSeuil = d.seuil != null && d.soldes.total < d.seuil;
   const enRetard = d.factures.filter((f) => f.joursRetard > 0);
-  const moisEnCours = d.mois.find((m) => m.mois === d.moisCourant) ?? {
+  // Une période choisie : la carte montre ses totaux, pas un seul mois.
+  const moisEnCours = d.fenetre.filtree
+    ? { entrees: d.mois.reduce((s, m) => s + m.entrees, 0), sorties: d.mois.reduce((s, m) => s + m.sorties, 0) }
+    : d.mois.find((m) => m.mois === d.moisCourant) ?? {
     entrees: 0,
     sorties: 0,
   };
@@ -360,6 +409,25 @@ export default async function VueEnsemblePage() {
   return (
     <div>
       <PageHeader title="Vue d'ensemble" meta={`Exercice ${d.mandat.annee}`} actions={actions} />
+      <div className="-mt-2 mb-4 flex flex-wrap items-center gap-3">
+        <FiltresVueEnsemble
+          // Recréé à chaque adresse : la période affichée suit toujours l'URL.
+          key={`${d.mandat.id}|${filtres.du ?? ""}|${filtres.au ?? ""}`}
+          exercices={d.exercices}
+          exercice={d.mandat.id}
+          du={filtres.du}
+          au={filtres.au}
+          aujourdhui={aujourdhui.toLocaleDateString("sv-SE", { timeZone: "Africa/Tunis" })}
+        />
+        {!d.mandat.actif ? (
+          <p className="text-[13px] text-muted-foreground">
+            Consultation seule : le reste de l&apos;application reste sur l&apos;exercice en cours.{" "}
+            <Link href="/" className="text-primary hover:underline">
+              Revenir à l&apos;exercice en cours
+            </Link>
+          </p>
+        ) : null}
+      </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* ---------- Solde ---------- */}
@@ -445,11 +513,12 @@ export default async function VueEnsemblePage() {
         <div className="grid gap-4">
           <Carte>
             <EnteteCarte
-              titre="Ce mois-ci"
-              sousTitre={new Intl.DateTimeFormat("fr-FR", {
-                month: "long",
-                year: "numeric",
-              }).format(aujourdhui)}
+              titre={d.fenetre.filtree ? "Sur la période" : "Ce mois-ci"}
+              sousTitre={
+                d.fenetre.filtree
+                  ? `du ${DATE_JOUR.format(d.fenetre.debut)} au ${DATE_JOUR.format(d.fenetre.fin)}`
+                  : new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" }).format(d.fenetre.fin)
+              }
             />
             <dl className="space-y-3 text-sm">
               {[
