@@ -80,6 +80,36 @@ export async function creerModeleCanevas(formData: FormData) {
   revalidatePath("/tresorerie/documentation/modeles");
 }
 
+/**
+ * Personnaliser un modèle officiel : une copie retouchable, rattachée à la
+ * famille (la facture, ou tous les reçus), et l'éditeur s'ouvre dessus. Dès
+ * qu'elle existe, c'est elle qui sort à l'émission.
+ */
+export async function personnaliserModeleOfficiel(formData: FormData) {
+  const session = await exigerModuleEtPermission("tresorerie", "ecrire");
+  const cible = z.enum(["FACTURE_CLIENT", "RECUS"]).parse(formData.get("cible"));
+  const modeles = cible === "RECUS" ? CODES_TRESORERIE.filter((c) => c.startsWith("RECU_")) : ["FACTURE_CLIENT"];
+  const depart = canevasLivre(cible === "RECUS" ? "RECU_COTISATION" : "FACTURE_CLIENT");
+
+  await connectDb();
+  const modele = await ModeleDocumentModel.create({
+    nom: cible === "RECUS" ? "Reçu (modèle de l'association)" : "Facture (modèle de l'association)",
+    modeles,
+    largeur: depart.largeur,
+    hauteur: depart.hauteur,
+    blocs: depart.blocs,
+    creePar: session.user?.id ? new Types.ObjectId(session.user.id) : undefined,
+  });
+  await journaliser(session, {
+    action: "tresorerie.modeleCanevas.creer",
+    entite: "ModeleDocument",
+    entiteId: String(modele._id),
+    details: `${modele.nom} — depuis le modèle officiel (${modeles.length} famille(s))`,
+  });
+  revalidatePath("/tresorerie/documentation/modeles");
+  redirect(`/tresorerie/documentation/modeles/${modele._id}`);
+}
+
 /** Enregistre la page entière telle que l'éditeur la montre. */
 export async function enregistrerCanevas(
   modeleId: string,

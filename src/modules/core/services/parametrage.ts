@@ -103,6 +103,30 @@ const PARAMETRES_METIER: DefinitionParametre[] = [
     defaut: "",
   },
   {
+    cle: "general.siteWeb",
+    libelle: "Site web de l'association",
+    description: "Imprimé dans les coordonnées des factures et des reçus.",
+    type: "TEXTE",
+    categorie: "GENERAL",
+    defaut: "",
+  },
+  {
+    cle: "general.banque",
+    libelle: "Banque",
+    description: "Imprimée sur les factures, pour le paiement par virement.",
+    type: "TEXTE",
+    categorie: "GENERAL",
+    defaut: "",
+  },
+  {
+    cle: "general.rib",
+    libelle: "RIB",
+    description: "Relevé d'identité bancaire (20 chiffres), imprimé sur les factures.",
+    type: "TEXTE",
+    categorie: "GENERAL",
+    defaut: "",
+  },
+  {
     cle: "general.urlPublique",
     libelle: "Adresse publique de l'application",
     description:

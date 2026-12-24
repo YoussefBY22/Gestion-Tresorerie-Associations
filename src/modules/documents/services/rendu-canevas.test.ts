@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { A4, STYLE_TEXTE_DEFAUT, type Canevas } from "./canevas";
+import { A4, STYLE_TEXTE_DEFAUT, remplirJetons, type Canevas } from "./canevas";
 import { canevasFacture, canevasLivre, canevasRecu } from "./modeles-livres";
 import { imagesRequises, rendreCanevas } from "./rendu-canevas";
 
@@ -13,7 +13,7 @@ const DONNEES_RECU = {
   matriculeFiscal: "1234567A/A/M/000",
   telephoneJE: "+216 70 000 000",
   emailJE: "contact@exemple.org",
-  cotisant: "Sami Exemple",
+  payeur: "Sami Exemple",
   cin: "00000000",
   adresse: "5 avenue Fictive, 2000 Ville",
   email: "membre@exemple.org",
@@ -70,7 +70,7 @@ describe("rendu du canevas", () => {
     // Deux rendus identiques signaleraient des jetons jamais remplacés.
     const a = await rendreCanevas(canevasRecu(), { donnees: DONNEES_RECU });
     const b = await rendreCanevas(canevasRecu(), {
-      donnees: { ...DONNEES_RECU, cotisant: "Quelqu'un d'autre" },
+      donnees: { ...DONNEES_RECU, payeur: "Quelqu'un d'autre" },
     });
     expect(Buffer.compare(Buffer.from(a), Buffer.from(b))).not.toBe(0);
   });
@@ -78,9 +78,14 @@ describe("rendu du canevas", () => {
   it("laisse un blanc plutôt que d'imprimer un jeton non fourni", async () => {
     const pdf = await rendreCanevas(canevasRecu(), { donnees: {} });
     expect(estPdf(pdf)).toBe(true);
-    // Le texte des PDF est encodé, mais les accolades ne doivent nulle part
-    // subsister en clair dans les flux de contenu.
-    expect(Buffer.from(pdf).toString("latin1")).not.toContain("{{");
+    // Le texte imprimé de chaque bloc, jetons remplis à vide : aucune
+    // accolade ne subsiste. (Chercher « {{ » dans les octets du PDF ne prouvait
+    // rien : les polices compressées en contiennent parfois par hasard.)
+    for (const canevas of [canevasRecu(), canevasFacture()]) {
+      for (const bloc of canevas.blocs) {
+        if (bloc.type === "TEXTE") expect(remplirJetons(bloc.contenu, {})).not.toContain("{{");
+      }
+    }
   });
 
   it("dessine les blocs image et ignore ceux dont le fichier manque", async () => {

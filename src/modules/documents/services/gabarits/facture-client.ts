@@ -113,14 +113,8 @@ export function construireFactureClient(
         colonnes: 2,
         items: [
           { label: "Numéro", valeur: d.numero?.trim() || d.reference },
-          { label: "Date d'émission", valeur: formaterDate(d.dateEmission) },
-          { label: "Échéance de règlement", valeur: formaterDate(d.echeance) },
-          {
-            label: "État",
-            valeur: d.payeeLe
-              ? `Réglée le ${formaterDate(d.payeeLe)}`
-              : "En attente de règlement",
-          },
+          // Une seule date : celle de la facture (ni échéance, ni état).
+          { label: "Date", valeur: formaterDate(d.dateEmission) },
         ],
       },
       { type: "section", titre: "Prestations" },

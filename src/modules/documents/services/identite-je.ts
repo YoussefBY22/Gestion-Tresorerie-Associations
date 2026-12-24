@@ -26,6 +26,8 @@ export type IdentiteJE = {
   telephoneJE: string;
   emailJE: string;
   siteJE: string;
+  banque: string;
+  compteBancaire: string;
 };
 
 /**
@@ -41,13 +43,15 @@ export function sigleDe(nom: string): string {
 }
 
 export async function identiteJE(): Promise<IdentiteJE> {
-  const [nom, adresse, matricule, telephone, email, site] = await Promise.all([
+  const [nom, adresse, matricule, telephone, email, site, banque, rib] = await Promise.all([
     getParametre<string>("general.nomStructure"),
     getParametre<string>("general.adresseStructure"),
     getParametre<string>("general.matriculeFiscal"),
     getParametre<string>("general.telephoneContact"),
     getParametre<string>("general.emailContact"),
-    getParametre<string>("general.urlPublique"),
+    getParametre<string>("general.siteWeb"),
+    getParametre<string>("general.banque"),
+    getParametre<string>("general.rib"),
   ]);
 
   const emetteurJE = (nom ?? "").trim();
@@ -59,5 +63,7 @@ export async function identiteJE(): Promise<IdentiteJE> {
     telephoneJE: (telephone ?? "").trim(),
     emailJE: (email ?? "").trim(),
     siteJE: (site ?? "").trim(),
+    banque: (banque ?? "").trim(),
+    compteBancaire: (rib ?? "").trim(),
   };
 }

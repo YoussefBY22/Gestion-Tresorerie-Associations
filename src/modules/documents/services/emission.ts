@@ -10,6 +10,9 @@ import { chartePourModele } from "./charte-depot";
 import { identiteJE } from "./identite-je";
 import { modelePourFamille } from "./modele-depot";
 import { rendreCanevas } from "./rendu-canevas";
+import { completerJetons } from "./jetons-officiels";
+import { CANEVAS_LIVRES } from "./modeles-livres";
+import type { Canevas } from "./canevas";
 import { enregistrerFichier, supprimerFichier } from "./stockage";
 import type { StructureDocument } from "./structure";
 
@@ -57,6 +60,19 @@ export type DemandeEmission<T> = {
   variante?: { code: string; formatReference: string };
   session: Session | null;
 };
+
+/**
+ * Les modèles officiels de l'association — la facture et les reçus — servent
+ * tant que le Trésorier n'a pas composé sa propre mise en page pour la
+ * famille. Ils se retouchent depuis Rapports › Modèles (« créer depuis le
+ * modèle livré »), et la version retouchée prend alors le relais.
+ */
+const FAMILLES_OFFICIELLES = /^(FACTURE_CLIENT|RECU_[A-Z]+)$/;
+
+function modeleOfficiel(code: string): { canevas: Canevas; images: undefined } | null {
+  if (!FAMILLES_OFFICIELLES.test(code) || !CANEVAS_LIVRES[code]) return null;
+  return { canevas: CANEVAS_LIVRES[code](), images: undefined };
+}
 
 export class DocumentDejaEmis extends Error {
   constructor(public reference: string) {
@@ -126,10 +142,11 @@ export async function emettreDocument<T>(
    * La référence, elle, vient d'être réservée ci-dessus dans les deux cas :
    * aucune mise en page ne peut la changer, c'est la piste d'audit.
    */
-  const miseEnPage = await modelePourFamille(modele.code);
+  const miseEnPage = (await modelePourFamille(modele.code)) ?? modeleOfficiel(modele.code);
   const pdf = miseEnPage
     ? await rendreCanevas(miseEnPage.canevas, {
-        titre: demande.titre,
+        // La référence dans le titre du PDF, comme pour le gabarit en flux.
+        titre: demande.titre ? `${demande.titre} (${reference})` : reference,
         /*
          * L'identité de la JE d'abord, les données de la pièce ensuite : les
          * jetons `{{adresseJE}}`, `{{matriculeFiscal}}` et leurs voisins
@@ -138,8 +155,11 @@ export async function emettreDocument<T>(
          * pièce qui porterait son propre champ du même nom garde le sien.
          */
         donnees: {
-          ...(await identiteJE()),
-          ...(demande.donnees as Record<string, unknown>),
+          ...completerJetons(
+            modele.code,
+            demande.donnees as Record<string, unknown>,
+            (await identiteJE()) as unknown as Record<string, unknown>
+          ),
           reference,
         },
         images: miseEnPage.images,

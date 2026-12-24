@@ -102,9 +102,11 @@ describe("donneesExemple", () => {
     // Le moteur rend un entier « 1 500 » et un décimal « 1500,500 » : sur une
     // facture, le total rond et la TVA ne s'écriraient pas pareil.
     const exemple = donneesExemple("FACTURE_CLIENT");
-    expect(exemple.totalHT).toBe("1500,000");
+    // Milliers séparés d'une espace ; le TTC est HT + TVA, le timbre s'ajoute au net.
+    expect(exemple.totalHT).toBe("1 500,000");
     expect(exemple.totalTVA).toBe("285,000");
-    expect(exemple.totalTTC).toBe("1786,000");
+    expect(exemple.totalTTC).toBe("1 785,000");
+    expect(exemple.netAPayer).toBe("1 786,000");
   });
 
   it("emploie des valeurs reconnaissables comme fausses", () => {

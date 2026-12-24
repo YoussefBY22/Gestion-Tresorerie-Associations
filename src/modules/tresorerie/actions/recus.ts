@@ -23,6 +23,7 @@ import {
 } from "@/modules/tresorerie/services/familles-recus";
 import { emettreDocument } from "@/modules/documents/services/emission";
 import { construireFactureClient } from "@/modules/documents/services/gabarits/facture-client";
+import { montantLisible } from "@/modules/documents/services/jetons-officiels";
 import {
   TAUX_TVA_DEFAUT,
   TIMBRE_FISCAL_DT,
@@ -335,7 +336,7 @@ export async function emettreFacturePdf(formData: FormData) {
    * sur une même facture, le total rond et la TVA ne s'écriraient pas de la
    * même façon. Une somme en dinars s'écrit toujours à trois décimales.
    */
-  const dt = (montant: number) => montant.toFixed(3).replace(".", ",");
+  const dt = montantLisible;
   const lignesChiffrees = [
     {
       designation,
@@ -370,7 +371,9 @@ export async function emettreFacturePdf(formData: FormData) {
       tauxTVA: `${tauxTVA} %`,
       totalTVA: dt(totalTVA),
       timbreFiscal: dt(timbre),
-      totalTTC: dt(totalTTC),
+      // Total TTC = HT + TVA ; le timbre s'ajoute ensuite pour le net à payer.
+      totalTTC: dt(facture.montantHT + totalTVA),
+      netAPayer: dt(totalTTC),
       mentionFiscale: MENTION_FISCALE_JE,
       dateEmission: new Date(facture.emission),
       echeance: new Date(facture.echeance),

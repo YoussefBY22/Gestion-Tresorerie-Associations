@@ -8,7 +8,7 @@ import { exigerModuleActif } from "@/lib/autorisation";
 import { CharteDocumentModel } from "@/modules/documents/models/CharteDocument";
 import { ModeleDocumentModel } from "@/modules/documents/models/ModeleDocument";
 import { CANEVAS_LIVRES } from "@/modules/documents/services/modeles-livres";
-import { creerModeleCanevas } from "@/modules/tresorerie/actions/modeles-canevas";
+import { creerModeleCanevas, personnaliserModeleOfficiel } from "@/modules/tresorerie/actions/modeles-canevas";
 import { ImportClasseur } from "@/modules/tresorerie/components/import-classeur";
 import { CHARTE_DEFAUT } from "@/modules/documents/services/charte";
 import { creerCharte } from "@/modules/tresorerie/actions/chartes";
@@ -145,13 +145,40 @@ export default async function ModelesDocumentsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {canevas.length === 0 ? (
-                <EmptyState
-                  icon={<LayoutTemplate size={28} />}
-                  title="Aucune mise en page"
-                  description="Créez-en une : elle démarre sur un modèle livré, que vous retouchez ensuite à la souris."
-                />
-              ) : (
+              {/*
+                Les modèles officiels sortent tant qu'aucune mise en page ne
+                les remplace : on les voit, on les ouvre, on les personnalise.
+              */}
+              {[
+                { cible: "FACTURE_CLIENT", famille: "FACTURE_CLIENT", nom: "Facture", remplace: canevas.find((m) => m.modeles.includes("FACTURE_CLIENT")) },
+                { cible: "RECUS", famille: "RECU_COTISATION", nom: "Reçus (cotisation, don, vente…)", remplace: canevas.find((m) => m.modeles.some((c) => c.startsWith("RECU_"))) },
+              ].map((o) => (
+                <div key={o.cible} className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">{o.nom} — modèle officiel</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {o.remplace ? `Remplacé par « ${o.remplace.nom} »` : "Utilisé à chaque émission"}
+                    </span>
+                  </span>
+                  <a
+                    href={`/api/tresorerie/canevas/officiel/${o.famille}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Aperçu
+                  </a>
+                  {peutEcrire && !o.remplace ? (
+                    <form action={personnaliserModeleOfficiel}>
+                      <input type="hidden" name="cible" value={o.cible} />
+                      <Button type="submit" size="sm" variant="outline">
+                        Personnaliser
+                      </Button>
+                    </form>
+                  ) : null}
+                </div>
+              ))}
+              {canevas.length === 0 ? null : (
                 canevas.map((modele) => (
                   <Link
                     key={modele.id}

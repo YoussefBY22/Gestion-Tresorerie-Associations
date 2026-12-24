@@ -8,6 +8,7 @@ import {
   type Encadrement,
   type StyleTexte,
 } from "./canevas";
+import { completerJetons } from "./jetons-officiels";
 
 /**
  * Les modèles de la JE, repris du classeur
@@ -32,9 +33,7 @@ import {
  * sur eux. On ne cherche donc pas à y brancher le paramétrage — un modèle
  * est une donnée qu'on modifie, pas un thème qu'on suit.
  */
-const ENCRE = "#15181d";
 const MARQUE = COULEUR_PRIMAIRE_DEFAUT;
-const GRIS_LIGNE = "#f2f2f2";
 const BLANC = "#ffffff";
 
 /** Marge latérale commune aux deux modèles, en millimètres. */
@@ -88,327 +87,318 @@ function aplat(pose: Pose, fond: string, plan: number, nom?: string): Bloc {
 }
 
 /* ------------------------------------------------------------------ */
-/* Reçu — feuille « Template Reçu »                                    */
+/* Modèles officiels — reçu et facture                                 */
 /* ------------------------------------------------------------------ */
+
+/*
+ * Repris du classeur « Template Reçu et facture » de l'association, aux
+ * couleurs de l'application. Deux retours du trésorier y sont tenus :
+ *   - le reçu ne porte que la signature du Trésorier et le cachet de
+ *     l'association (le cotisant ne signe pas) ;
+ *   - le montant payé s'écrit en chiffres et en lettres, dans un seul
+ *     cadre aligné, plutôt qu'en « Somme arrêtée à ».
+ * La facture porte la seule date de la facture (ni échéance, ni état) et
+ * les coordonnées complètes de l'association qui l'émet.
+ */
+const TEINTE = "#eef2f8";
+const FILET = "#d5dbe5";
+const GRIS = "#5b6472";
+
+function trait(pose: Pose, plan: number, orientation: "horizontale" | "verticale", couleur = MARQUE, epaisseur = 0.6): Bloc {
+  return { id: id("trait"), type: "LIGNE", ...pose, plan, orientation, couleur, epaisseur };
+}
+
+function cadreVide(pose: Pose, plan: number, nom: string, ajouts: Partial<Encadrement> = {}): Bloc {
+  return { id: id("cad"), type: "RECTANGLE", ...pose, plan, nom, encadrement: cadre({ bordure: FILET, epaisseurBordure: 0.3, ...ajouts }) };
+}
+
+function tableau(
+  pose: Pose,
+  plan: number,
+  nom: string,
+  colonnes: { entete: string; part: number; alignement: "gauche" | "centre" | "droite"; champ: string }[],
+  hauteurLigne: number
+): Bloc {
+  return {
+    id: id("tab"),
+    type: "TABLEAU",
+    ...pose,
+    plan,
+    nom,
+    source: "lignes",
+    lignesManuelles: [],
+    bordure: FILET,
+    epaisseurBordure: 0.3,
+    colonnes,
+    hauteurEntete: 9,
+    hauteurLigne,
+    styleEntete: style({ couleur: BLANC, gras: true, taille: 8.5, alignement: "centre" }),
+    encadrementEntete: cadre({ fond: MARQUE }),
+    styleCorps: style({ taille: 9.5, alignement: "centre" }),
+    encadrementCorps: cadre({ bordure: FILET, epaisseurBordure: 0.3 }),
+    zebrure: "",
+  };
+}
+
+const titreSection = (pose: Pose, libelle: string, plan: number) =>
+  texte(pose, libelle, plan, { style: { gras: true, taille: 8.5, couleur: MARQUE, majuscules: true }, marge: 0, nom: libelle });
 
 export function canevasRecu(): Canevas {
   const blocs: Bloc[] = [];
   let plan = 0;
   const suivant = () => plan++;
 
-  // Bandeau de titre, logo à gauche.
-  blocs.push(aplat({ x: MARGE, y: 12, largeur: LARGEUR, hauteur: 15 }, ENCRE, suivant(), "Bandeau de titre"));
+  // Bandeau : l'association à gauche, la nature du reçu à droite.
+  blocs.push(aplat({ x: MARGE, y: 12, largeur: LARGEUR, hauteur: 16 }, MARQUE, suivant(), "Bandeau"));
   blocs.push(
-    texte(
-      { x: MARGE + 28, y: 12, largeur: LARGEUR - 30, hauteur: 15 },
-      "{{emetteurJE}} — REÇU DE PAIEMENT DE COTISATION",
-      suivant(),
-      { style: { couleur: BLANC, gras: true, taille: 11, alignement: "centre", majuscules: true }, nom: "Titre" }
-    )
+    texte({ x: MARGE + 2, y: 12, largeur: 100, hauteur: 16 }, "{{emetteurJE}}", suivant(), {
+      style: { couleur: BLANC, gras: true, taille: 12, alignementVertical: "milieu" },
+      marge: 2,
+      nom: "Association",
+    })
   );
-  blocs.push(aplat({ x: MARGE, y: 27, largeur: LARGEUR, hauteur: 2.5 }, MARQUE, suivant(), "Filet bordeaux"));
-
-  // Référence et date, deux cases encadrées.
-  const demi = (LARGEUR - 4) / 2;
   blocs.push(
-    texte({ x: MARGE, y: 34, largeur: demi, hauteur: 13 }, "RÉFÉRENCE DU REÇU : {{reference}}", suivant(), {
-      style: { gras: true, taille: 9, alignement: "centre" },
-      encadrement: { bordure: MARQUE, epaisseurBordure: 0.5 },
+    texte({ x: 96, y: 12, largeur: 100, hauteur: 16 }, "{{titreRecu}}", suivant(), {
+      style: { couleur: BLANC, gras: true, taille: 12, alignement: "droite", alignementVertical: "milieu", majuscules: true },
+      marge: 2,
+      nom: "Titre",
+    })
+  );
+
+  // Référence et date.
+  blocs.push(
+    texte({ x: MARGE, y: 32, largeur: 120, hauteur: 11 }, "Référence du reçu : {{reference}}", suivant(), {
+      style: { gras: true, taille: 9.5, alignementVertical: "milieu" },
+      encadrement: { bordure: FILET, epaisseurBordure: 0.3 },
+      marge: 3,
       nom: "Référence",
     })
   );
   blocs.push(
-    texte({ x: MARGE + demi + 4, y: 34, largeur: demi, hauteur: 13 }, "DATE : {{date}}", suivant(), {
-      style: { gras: true, taille: 9, alignement: "centre" },
-      encadrement: { bordure: MARQUE, epaisseurBordure: 0.5 },
+    texte({ x: 136, y: 32, largeur: 62, hauteur: 11 }, "Date : {{date}}", suivant(), {
+      style: { gras: true, taille: 9.5, alignement: "centre", alignementVertical: "milieu" },
+      encadrement: { bordure: FILET, epaisseurBordure: 0.3 },
+      marge: 3,
       nom: "Date",
     })
   );
 
-  // Coordonnées de la JE : bandeau vertical + quatre lignes.
-  const hautJE = 52;
-  const hLigne = 8.5;
-  blocs.push(aplat({ x: MARGE, y: hautJE, largeur: 13, hauteur: hLigne * 4 }, MARQUE, suivant(), "Onglet JE"));
+  // L'association, et la personne qui a payé.
+  blocs.push(titreSection({ x: MARGE, y: 49, largeur: 90, hauteur: 6 }, "Association", suivant()));
+  blocs.push(titreSection({ x: 108, y: 49, largeur: 90, hauteur: 6 }, "Reçu de", suivant()));
+  blocs.push(cadreVide({ x: MARGE, y: 55, largeur: 90, hauteur: 31 }, suivant(), "Cadre association"));
+  blocs.push(cadreVide({ x: 108, y: 55, largeur: 90, hauteur: 31 }, suivant(), "Cadre payeur"));
+  blocs.push(texte({ x: MARGE + 1, y: 56, largeur: 88, hauteur: 7 }, "{{emetteurJE}}", suivant(), { style: { gras: true, taille: 10 }, marge: 2 }));
   blocs.push(
-    texte({ x: MARGE, y: hautJE, largeur: 13, hauteur: hLigne * 4 }, "{{sigleJE}}", suivant(), {
-      style: { couleur: BLANC, gras: true, taille: 6.5, alignement: "centre" },
-      marge: 0.5,
-      nom: "Sigle",
+    texte({ x: MARGE + 1, y: 63, largeur: 88, hauteur: 22 }, "{{coordonneesJE}}", suivant(), {
+      style: { taille: 8.5, couleur: GRIS, interligne: 1.35, alignementVertical: "haut" },
+      marge: 2,
+      nom: "Coordonnées",
     })
   );
-  const lignesJE: [string, string][] = [
-    ["Adresse", "{{adresseJE}}"],
-    ["Matricule Fiscal", "{{matriculeFiscal}}"],
-    ["Téléphone", "{{telephoneJE}}"],
-    ["E-mail", "{{emailJE}}"],
-  ];
-  lignesJE.forEach(([libelle, jeton], i) => {
-    const y = hautJE + i * hLigne;
-    blocs.push(
-      texte({ x: MARGE + 13, y, largeur: 42, hauteur: hLigne }, libelle, suivant(), {
-        style: { gras: true, taille: 8.5, alignement: "centre" },
-        encadrement: { bordure: MARQUE, epaisseurBordure: 0.4 },
-      })
-    );
-    blocs.push(
-      texte({ x: MARGE + 55, y, largeur: LARGEUR - 55, hauteur: hLigne }, jeton, suivant(), {
-        style: { taille: 8.5, alignement: "centre" },
-        encadrement: { bordure: MARQUE, epaisseurBordure: 0.4 },
-      })
-    );
-  });
-
-  // Identité du cotisant.
-  const hautPour = 90;
-  const hPour = 7.5;
+  blocs.push(texte({ x: 109, y: 56, largeur: 88, hauteur: 7 }, "{{payeur}}", suivant(), { style: { gras: true, taille: 10 }, marge: 2, nom: "Payeur" }));
   blocs.push(
-    texte({ x: MARGE, y: hautPour, largeur: 24, hauteur: hPour * 5 }, "Pour", suivant(), {
-      style: { gras: true, taille: 13, couleur: MARQUE, alignement: "centre" },
-      encadrement: { bordure: MARQUE, epaisseurBordure: 0.4 },
-      nom: "Pour",
+    texte({ x: 109, y: 63, largeur: 88, hauteur: 22 }, "{{identitePayeur}}", suivant(), {
+      style: { taille: 8.5, couleur: GRIS, interligne: 1.35, alignementVertical: "haut" },
+      marge: 2,
+      nom: "Identité du payeur",
     })
   );
-  const lignesCotisant = [
-    "Nom : {{cotisant}}",
-    "CIN : {{cin}}",
-    "Adresse complète : {{adresse}}",
-    "Adresse E-mail : {{email}}",
-    "Téléphone : {{telephone}}",
-  ];
-  lignesCotisant.forEach((contenu, i) => {
-    blocs.push(
-      texte(
-        { x: MARGE + 24, y: hautPour + i * hPour, largeur: LARGEUR - 24, hauteur: hPour },
-        contenu,
-        suivant(),
-        {
-          style: { gras: true, taille: 8.5, alignement: "centre" },
-          encadrement: { bordure: MARQUE, epaisseurBordure: 0.4 },
-        }
-      )
-    );
-  });
 
-  // Détail de l'encaissement.
-  blocs.push({
-    id: id("tab"),
-    type: "TABLEAU",
-    x: MARGE,
-    y: 133,
-    largeur: LARGEUR,
-    hauteur: 38,
-    plan: suivant(),
-    nom: "Détail",
-    source: "lignes",
-    lignesManuelles: [],
-    bordure: "#d9d9d9",
-    epaisseurBordure: 0.3,
-    colonnes: [
-      { entete: "DESCRIPTION", part: 5, alignement: "centre", champ: "designation" },
-      { entete: "QUANTITÉ", part: 1.2, alignement: "centre", champ: "quantite" },
-      { entete: "PRIX TOTAL", part: 1.6, alignement: "centre", champ: "total" },
-    ],
-    hauteurEntete: 9,
-    hauteurLigne: 14,
-    styleEntete: style({ couleur: BLANC, gras: true, taille: 8.5, alignement: "centre", majuscules: true }),
-    encadrementEntete: cadre({ fond: ENCRE }),
-    styleCorps: style({ taille: 9.5, alignement: "centre" }),
-    encadrementCorps: cadre({ fond: GRIS_LIGNE, bordure: "#d9d9d9", epaisseurBordure: 0.3 }),
-    zebrure: "",
-  });
-
-  // Remerciement et signature.
-  blocs.push(aplat({ x: MARGE, y: 173, largeur: LARGEUR, hauteur: 10 }, ENCRE, suivant(), "Bandeau remerciement"));
+  // Ce qui est payé.
   blocs.push(
-    texte({ x: MARGE, y: 173, largeur: LARGEUR, hauteur: 10 }, "Nous vous remercions de votre confiance !", suivant(), {
-      style: { couleur: BLANC, gras: true, taille: 10, alignement: "centre", majuscules: true },
+    tableau(
+      { x: MARGE, y: 92, largeur: LARGEUR, hauteur: 30 },
+      suivant(),
+      "Détail",
+      [
+        { entete: "Description", part: 5, alignement: "gauche", champ: "designation" },
+        { entete: "Quantité", part: 1.2, alignement: "centre", champ: "quantite" },
+        { entete: "Montant", part: 1.8, alignement: "droite", champ: "total" },
+      ],
+      11
+    )
+  );
+
+  // Montant payé : en chiffres et en lettres, dans un seul cadre.
+  blocs.push(aplat({ x: MARGE, y: 126, largeur: LARGEUR, hauteur: 21 }, TEINTE, suivant(), "Cadre montant"));
+  blocs.push(cadreVide({ x: MARGE, y: 126, largeur: LARGEUR, hauteur: 21 }, suivant(), "Bord montant", { bordure: MARQUE, epaisseurBordure: 0.4 }));
+  blocs.push(
+    texte({ x: MARGE + 2, y: 127, largeur: 100, hauteur: 10 }, "Montant payé", suivant(), {
+      style: { gras: true, taille: 11, couleur: MARQUE, alignementVertical: "milieu" },
+      marge: 2,
+    })
+  );
+  blocs.push(
+    texte({ x: 104, y: 127, largeur: 92, hauteur: 10 }, "{{montantChiffres}}", suivant(), {
+      style: { gras: true, taille: 13, alignement: "droite", alignementVertical: "milieu" },
+      marge: 2,
+      nom: "Montant en chiffres",
+    })
+  );
+  blocs.push(
+    texte({ x: MARGE + 2, y: 137, largeur: LARGEUR - 4, hauteur: 9 }, "En lettres : {{montantLettres}}", suivant(), {
+      style: { taille: 9.5, alignementVertical: "milieu" },
+      marge: 2,
+      nom: "Montant en lettres",
+    })
+  );
+  blocs.push(
+    texte({ x: MARGE, y: 150, largeur: 120, hauteur: 7 }, "Mode de paiement : {{modePaiement}}", suivant(), {
+      style: { taille: 9.5, alignementVertical: "milieu" },
+      marge: 0,
+    })
+  );
+
+  // Remerciement.
+  blocs.push(aplat({ x: MARGE, y: 161, largeur: LARGEUR, hauteur: 9 }, MARQUE, suivant(), "Bandeau remerciement"));
+  blocs.push(
+    texte({ x: MARGE, y: 161, largeur: LARGEUR, hauteur: 9 }, "Nous vous remercions de votre confiance", suivant(), {
+      style: { couleur: BLANC, gras: true, taille: 9.5, alignement: "centre", alignementVertical: "milieu" },
       nom: "Remerciement",
     })
   );
+
+  // Seul le Trésorier signe, avec le cachet de l'association.
+  blocs.push(texte({ x: 118, y: 177, largeur: 80, hauteur: 6 }, "Le {{qualiteEmetteur}}", suivant(), { style: { gras: true, taille: 10 }, marge: 0 }));
+  blocs.push(texte({ x: 118, y: 183, largeur: 80, hauteur: 6 }, "{{emetteur}}", suivant(), { style: { taille: 9.5 }, marge: 0, nom: "Signataire" }));
+  blocs.push(cadreVide({ x: 118, y: 191, largeur: 80, hauteur: 30 }, suivant(), "Cadre signature"));
   blocs.push(
-    texte({ x: MARGE, y: 192, largeur: 95, hauteur: 18 }, "Signature : {{emetteur}},\n{{qualiteEmetteur}}", suivant(), {
-      style: { gras: true, taille: 10, couleur: MARQUE, alignementVertical: "haut" },
-      nom: "Signature",
+    texte({ x: 118, y: 214, largeur: 80, hauteur: 6 }, "Signature et cachet de l'association", suivant(), {
+      style: { taille: 7.5, couleur: GRIS, alignement: "centre", alignementVertical: "milieu" },
+      marge: 0,
+    })
+  );
+
+  blocs.push(
+    texte({ x: MARGE, y: 280, largeur: LARGEUR, hauteur: 6 }, "Reçu délivré par {{emetteurJE}}, association régie par le décret-loi n° 2011-88.", suivant(), {
+      style: { taille: 7.5, couleur: GRIS, alignement: "centre", alignementVertical: "milieu" },
+      marge: 0,
+      nom: "Mention",
     })
   );
 
   return { largeur: A4.largeur, hauteur: A4.hauteur, blocs };
 }
 
-/* ------------------------------------------------------------------ */
-/* Facture — feuille « Template Facture »                              */
-/* ------------------------------------------------------------------ */
-
 export function canevasFacture(): Canevas {
   const blocs: Bloc[] = [];
   let plan = 0;
   const suivant = () => plan++;
 
-  // En-tête : identité à gauche, coordonnées à droite.
+  // L'association qui émet, avec ses coordonnées complètes.
   blocs.push(
-    texte({ x: MARGE, y: 14, largeur: 95, hauteur: 9 }, "ASSOCIATION {{emetteurJE}}", suivant(), {
-      style: { gras: true, taille: 12 },
-      nom: "Raison sociale",
+    texte({ x: MARGE, y: 12, largeur: 105, hauteur: 9 }, "{{emetteurJE}}", suivant(), {
+      style: { gras: true, taille: 13, couleur: MARQUE, alignementVertical: "milieu" },
+      marge: 0,
+      nom: "Association",
     })
   );
-  const coordonnees: [string, string][] = [
-    ["Adresse :", "{{adresseJE}}"],
-    ["MF :", "{{matriculeFiscal}}"],
-    ["E-mail :", "{{emailJE}}"],
-    ["Contact :", "{{telephoneJE}}"],
-  ];
-  coordonnees.forEach(([libelle, jeton], i) => {
-    const y = 26 + i * 6;
-    blocs.push(
-      texte({ x: MARGE, y, largeur: 24, hauteur: 6 }, libelle, suivant(), {
-        style: { gras: true, taille: 8, alignement: "droite" },
-      })
-    );
-    blocs.push(
-      texte({ x: MARGE + 25, y, largeur: LARGEUR - 25, hauteur: 6 }, jeton, suivant(), {
-        style: { taille: 8 },
-      })
-    );
-  });
-
-  // Numéro de facture et bloc client.
+  blocs.push(trait({ x: MARGE, y: 23, largeur: 1, hauteur: 22 }, suivant(), "verticale", MARQUE, 0.8));
   blocs.push(
-    texte({ x: MARGE, y: 58, largeur: 85, hauteur: 11 }, "{{reference}}", suivant(), {
-      style: { gras: true, taille: 16, alignement: "centre", couleur: MARQUE },
-      nom: "Numéro",
-    })
-  );
-  blocs.push(
-    texte({ x: MARGE + 101, y: 58, largeur: 85, hauteur: 11 }, "CLIENT", suivant(), {
-      style: { gras: true, taille: 16, alignement: "centre", couleur: MARQUE },
-      nom: "Titre client",
+    texte({ x: MARGE + 3, y: 23, largeur: 100, hauteur: 22 }, "{{coordonneesJE}}", suivant(), {
+      style: { taille: 8.5, couleur: GRIS, interligne: 1.35, alignementVertical: "haut" },
+      marge: 0,
+      nom: "Coordonnées",
     })
   );
 
-  const gauche: [string, string][] = [
-    ["Date de la facture :", "{{dateEmission}}"],
-    ["Référence :", "{{reference}}"],
-    ["Échéance :", "{{echeance}}"],
-  ];
-  gauche.forEach(([libelle, jeton], i) => {
-    const y = 73 + i * 7;
-    blocs.push(
-      texte({ x: MARGE, y, largeur: 40, hauteur: 7 }, libelle, suivant(), {
-        style: { gras: true, taille: 9, alignement: "droite" },
-      })
-    );
-    blocs.push(
-      texte({ x: MARGE + 42, y, largeur: 43, hauteur: 7 }, jeton, suivant(), {
-        style: { taille: 9 },
-      })
-    );
-  });
+  // Titre, numéro et date : la seule date imprimée est celle de la facture.
+  blocs.push(
+    texte({ x: 118, y: 11, largeur: 80, hauteur: 13 }, "Facture", suivant(), {
+      style: { gras: true, taille: 24, couleur: MARQUE, alignement: "droite", alignementVertical: "milieu", majuscules: true },
+      marge: 0,
+      nom: "Titre",
+    })
+  );
+  blocs.push(texte({ x: 118, y: 26, largeur: 80, hauteur: 6 }, "N° {{numero}}", suivant(), { style: { gras: true, taille: 10, alignement: "droite" }, marge: 0, nom: "Numéro" }));
+  blocs.push(texte({ x: 118, y: 32, largeur: 80, hauteur: 6 }, "Date : {{dateEmission}}", suivant(), { style: { taille: 10, alignement: "droite" }, marge: 0, nom: "Date" }));
 
-  const droite = [
-    "Raison sociale : {{client}}",
-    "Adresse : {{adresseClient}}",
-    "MF : {{matriculeClient}}",
-  ];
-  droite.forEach((contenu, i) => {
-    blocs.push(
-      texte({ x: MARGE + 101, y: 73 + i * 7, largeur: 85, hauteur: 7 }, contenu, suivant(), {
-        style: { gras: true, taille: 9 },
-      })
-    );
-  });
+  // Objet à gauche, client à droite.
+  blocs.push(titreSection({ x: MARGE, y: 54, largeur: 92, hauteur: 6 }, "Objet", suivant()));
+  blocs.push(texte({ x: MARGE, y: 60, largeur: 92, hauteur: 20 }, "{{objet}}", suivant(), { style: { taille: 10, alignementVertical: "haut" }, marge: 0, nom: "Objet de la facture" }));
+  blocs.push(aplat({ x: 110, y: 52, largeur: 88, hauteur: 31 }, TEINTE, suivant(), "Cadre client"));
+  blocs.push(titreSection({ x: 113, y: 54, largeur: 82, hauteur: 6 }, "Client", suivant()));
+  blocs.push(texte({ x: 113, y: 60, largeur: 82, hauteur: 7 }, "{{client}}", suivant(), { style: { gras: true, taille: 10.5 }, marge: 0, nom: "Client" }));
+  blocs.push(
+    texte({ x: 113, y: 67, largeur: 82, hauteur: 15 }, "{{identiteClient}}", suivant(), {
+      style: { taille: 9, couleur: GRIS, interligne: 1.35, alignementVertical: "haut" },
+      marge: 0,
+      nom: "Adresse et MF du client",
+    })
+  );
 
-  // Détail des prestations.
-  blocs.push({
-    id: id("tab"),
-    type: "TABLEAU",
-    x: MARGE,
-    y: 100,
-    largeur: LARGEUR,
-    hauteur: 46,
-    plan: suivant(),
-    nom: "Prestations",
-    source: "lignes",
-    lignesManuelles: [],
-    bordure: "#d9d9d9",
-    epaisseurBordure: 0.3,
-    colonnes: [
-      { entete: "Description", part: 3.2, alignement: "centre", champ: "designation" },
-      { entete: "Quantité", part: 1, alignement: "centre", champ: "quantite" },
-      { entete: "Prix unitaire HT", part: 1.4, alignement: "centre", champ: "prixUnitaire" },
-      { entete: "Total HT", part: 1.2, alignement: "centre", champ: "totalHT" },
-      { entete: "Taux de TVA", part: 1, alignement: "centre", champ: "tauxTVA" },
-      { entete: "Total TVA", part: 1.2, alignement: "centre", champ: "totalTVA" },
-      { entete: "Total", part: 1.2, alignement: "centre", champ: "total" },
-    ],
-    hauteurEntete: 10,
-    hauteurLigne: 9,
-    styleEntete: style({ couleur: BLANC, gras: true, taille: 8, alignement: "centre" }),
-    encadrementEntete: cadre({ fond: MARQUE }),
-    styleCorps: style({ taille: 8.5, alignement: "centre" }),
-    encadrementCorps: cadre({ bordure: "#d9d9d9", epaisseurBordure: 0.3 }),
-    zebrure: GRIS_LIGNE,
-  });
+  // Détail.
+  blocs.push(
+    tableau(
+      { x: MARGE, y: 90, largeur: LARGEUR, hauteur: 48 },
+      suivant(),
+      "Prestations",
+      [
+        { entete: "Description", part: 3.8, alignement: "gauche", champ: "designation" },
+        { entete: "Qté", part: 0.6, alignement: "centre", champ: "quantite" },
+        { entete: "P.U. HT", part: 1.3, alignement: "droite", champ: "prixUnitaire" },
+        { entete: "Total HT", part: 1.3, alignement: "droite", champ: "totalHT" },
+        { entete: "TVA", part: 0.7, alignement: "centre", champ: "tauxTVA" },
+        { entete: "Montant TVA", part: 1.45, alignement: "droite", champ: "totalTVA" },
+        { entete: "Total TTC", part: 1.35, alignement: "droite", champ: "total" },
+      ],
+      9
+    )
+  );
 
-  // Totaux, alignés à droite comme au classeur.
+  // Totaux, à droite.
   const totaux: [string, string][] = [
     ["Total HT", "{{totalHT}}"],
-    ["Total TVA ({{tauxTVA}})", "{{totalTVA}}"],
-    ["Timbre fiscal", "{{timbreFiscal}}"],
+    ["TVA ({{tauxTVA}})", "{{totalTVA}}"],
     ["Total TTC", "{{totalTTC}}"],
+    ["Timbre fiscal", "{{timbreFiscal}}"],
   ];
   totaux.forEach(([libelle, jeton], i) => {
-    const y = 152 + i * 8;
-    const dernier = i === totaux.length - 1;
-    blocs.push(
-      texte({ x: MARGE + 96, y, largeur: 50, hauteur: 8 }, libelle, suivant(), {
-        style: { gras: true, taille: 9.5, alignement: "droite", couleur: dernier ? MARQUE : ENCRE },
-      })
-    );
-    blocs.push(
-      texte({ x: MARGE + 148, y, largeur: 38, hauteur: 8 }, jeton, suivant(), {
-        style: { gras: dernier, taille: 9.5, alignement: "droite", couleur: dernier ? MARQUE : ENCRE },
-        encadrement: dernier ? { bordure: MARQUE, epaisseurBordure: 0.5 } : {},
-      })
-    );
+    const y = 144 + i * 7;
+    blocs.push(cadreVide({ x: 118, y, largeur: 80, hauteur: 7 }, suivant(), `Ligne ${libelle}`));
+    blocs.push(texte({ x: 120, y, largeur: 44, hauteur: 7 }, libelle, suivant(), { style: { taille: 9, alignementVertical: "milieu" }, marge: 0 }));
+    blocs.push(texte({ x: 160, y, largeur: 36, hauteur: 7 }, jeton, suivant(), { style: { taille: 9, alignement: "droite", alignementVertical: "milieu" }, marge: 0 }));
   });
+  blocs.push(aplat({ x: 118, y: 172, largeur: 80, hauteur: 9 }, MARQUE, suivant(), "Net à payer"));
+  blocs.push(texte({ x: 120, y: 172, largeur: 44, hauteur: 9 }, "Net à payer", suivant(), { style: { gras: true, taille: 10, couleur: BLANC, alignementVertical: "milieu" }, marge: 0 }));
+  blocs.push(
+    texte({ x: 156, y: 172, largeur: 40, hauteur: 9 }, "{{netAPayer}} DT", suivant(), {
+      style: { gras: true, taille: 10, couleur: BLANC, alignement: "droite", alignementVertical: "milieu" },
+      marge: 0,
+      nom: "Montant net",
+    })
+  );
 
-  // Mentions de bas de facture.
+  // Somme en lettres, à gauche des totaux.
+  blocs.push(texte({ x: MARGE, y: 146, largeur: 100, hauteur: 6 }, "Arrêtée la présente facture à la somme de :", suivant(), { style: { taille: 8.5, couleur: GRIS }, marge: 0 }));
+  blocs.push(texte({ x: MARGE, y: 152, largeur: 100, hauteur: 16 }, "{{montantLettres}}", suivant(), { style: { gras: true, taille: 9.5, alignementVertical: "haut" }, marge: 0, nom: "Somme en lettres" }));
+
+  // Mention fiscale et cachet.
+  blocs.push(titreSection({ x: MARGE, y: 190, largeur: 100, hauteur: 6 }, "Informations additionnelles", suivant()));
+  blocs.push(texte({ x: MARGE, y: 196, largeur: 100, hauteur: 18 }, "{{mentionFiscale}}", suivant(), { style: { taille: 8.5, interligne: 1.3, alignementVertical: "haut" }, marge: 0, nom: "Mention fiscale" }));
+  blocs.push(texte({ x: 118, y: 188, largeur: 80, hauteur: 6 }, "Cachet et signature", suivant(), { style: { gras: true, taille: 9 }, marge: 0 }));
+  blocs.push(cadreVide({ x: 118, y: 194, largeur: 80, hauteur: 28 }, suivant(), "Cadre cachet"));
+
   blocs.push(
-    texte({ x: MARGE, y: 196, largeur: LARGEUR, hauteur: 6 }, "Informations additionnelles", suivant(), {
-      style: { gras: true, taille: 9.5 },
-    })
-  );
-  blocs.push(
-    texte({ x: MARGE, y: 202, largeur: LARGEUR, hauteur: 12 }, "{{mentionFiscale}}", suivant(), {
-      style: { taille: 8.5, alignementVertical: "haut" },
-      nom: "Mention fiscale",
-    })
-  );
-  blocs.push(
-    texte({ x: MARGE, y: 218, largeur: LARGEUR, hauteur: 7 }, "Merci d'avoir choisi notre organisation pour nos services !", suivant(), {
-      style: { gras: true, taille: 10, couleur: MARQUE },
+    texte({ x: MARGE, y: 228, largeur: LARGEUR, hauteur: 7 }, "Merci d'avoir choisi notre association.", suivant(), {
+      style: { gras: true, taille: 9.5, couleur: MARQUE },
+      marge: 0,
       nom: "Remerciement",
     })
   );
 
+  // Pied : coordonnées et banque.
+  blocs.push(trait({ x: MARGE, y: 248, largeur: LARGEUR, hauteur: 1 }, suivant(), "horizontale", MARQUE, 0.6));
+  blocs.push(texte({ x: MARGE, y: 252, largeur: 90, hauteur: 6 }, "Coordonnées", suivant(), { style: { gras: true, taille: 9 }, marge: 0 }));
+  blocs.push(texte({ x: MARGE, y: 258, largeur: 90, hauteur: 18 }, "{{contactsJE}}", suivant(), { style: { taille: 8.5, interligne: 1.35, alignementVertical: "haut" }, marge: 0, nom: "Contacts" }));
+  blocs.push(texte({ x: 110, y: 252, largeur: 88, hauteur: 6 }, "Détails bancaires", suivant(), { style: { gras: true, taille: 9 }, marge: 0 }));
+  blocs.push(texte({ x: 110, y: 258, largeur: 88, hauteur: 18 }, "{{banqueJE}}", suivant(), { style: { taille: 8.5, interligne: 1.35, alignementVertical: "haut" }, marge: 0, nom: "Banque" }));
   blocs.push(
-    texte({ x: MARGE, y: 234, largeur: 85, hauteur: 6 }, "Coordonnées", suivant(), {
-      style: { gras: true, taille: 9.5 },
-    })
-  );
-  blocs.push(
-    texte({ x: MARGE, y: 240, largeur: 85, hauteur: 20 }, "Téléphone : {{telephoneJE}}\nE-mail : {{emailJE}}\nSite web : {{siteJE}}", suivant(), {
-      style: { taille: 8.5, alignementVertical: "haut" },
-    })
-  );
-  blocs.push(
-    texte({ x: MARGE + 101, y: 234, largeur: 85, hauteur: 6 }, "Détails bancaires", suivant(), {
-      style: { gras: true, taille: 9.5 },
-    })
-  );
-  blocs.push(
-    texte({ x: MARGE + 101, y: 240, largeur: 85, hauteur: 20 }, "Banque : {{banque}}\nN° du compte : {{compteBancaire}}", suivant(), {
-      style: { taille: 8.5, alignementVertical: "haut" },
+    texte({ x: MARGE, y: 282, largeur: LARGEUR, hauteur: 6 }, "Association régie par le décret-loi n° 2011-88.", suivant(), {
+      style: { taille: 7.5, couleur: GRIS, alignement: "centre", alignementVertical: "milieu" },
+      marge: 0,
+      nom: "Mention",
     })
   );
 
@@ -476,6 +466,8 @@ const IDENTITE: Record<string, unknown> = {
   telephoneJE: "+216 00 000 000",
   emailJE: "contact@exemple.org",
   siteJE: "exemple.org",
+  banque: "Banque exemple",
+  compteBancaire: "00 000 0000000000000 00",
 };
 
 /** Ce que porte toute pièce émise, quelle que soit sa famille. */
@@ -509,11 +501,12 @@ const EXEMPLES: Record<string, Record<string, unknown>> = {
     adresseClient: "Adresse complète du client",
     matriculeClient: "0000000/X/X/X/000",
     objet: "Objet de la prestation",
-    totalHT: "1500,000",
+    totalHT: "1 500,000",
     tauxTVA: "19 %",
     totalTVA: "285,000",
     timbreFiscal: "1,000",
-    totalTTC: "1786,000",
+    totalTTC: "1 785,000",
+    netAPayer: "1 786,000",
     mentionFiscale:
       "L'association, en tant que telle, est exonérée de la retenue à la source.",
     dateEmission: "08/09/2026",
@@ -525,11 +518,11 @@ const EXEMPLES: Record<string, Record<string, unknown>> = {
       {
         designation: "Prestation d'exemple",
         quantite: 1,
-        prixUnitaire: "1500,000",
-        totalHT: "1500,000",
+        prixUnitaire: "1 500,000",
+        totalHT: "1 500,000",
         tauxTVA: "19 %",
         totalTVA: "285,000",
-        total: "1785,000",
+        total: "1 785,000",
       },
     ],
   },
@@ -629,13 +622,13 @@ const RECU_ENCAISSEMENT: Record<string, unknown> = {
 };
 
 export function donneesExemple(modele: string): Record<string, unknown> {
-  const connu = EXEMPLES[modele];
-  if (connu) return connu;
   // Les autres reçus de la trésorerie partagent le contrat de l'encaissement.
-  if (modele.startsWith("RECU_")) return RECU_ENCAISSEMENT;
   // Famille sans contrat déclaré : seulement ce que porte toute pièce. Mieux
   // vaut une palette courte qu'une palette qui promet ce qui ne viendra pas.
-  return PIECE;
+  const base = EXEMPLES[modele] ?? (modele.startsWith("RECU_") ? RECU_ENCAISSEMENT : PIECE);
+  // Les champs calculés à l'émission (montant en lettres, coordonnées…) le
+  // sont aussi pour l'aperçu et la palette : même contrat des deux côtés.
+  return completerJetons(modele, base, IDENTITE);
 }
 
 /**

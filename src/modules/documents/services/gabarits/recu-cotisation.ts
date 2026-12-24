@@ -81,22 +81,17 @@ export function construireRecuCotisation(
           { label: "Référence du reçu", valeur: d.reference },
         ],
       },
-      {
-        type: "total",
-        items: [{ label: "Montant reçu", valeur: formaterMontantDT(d.montant), fort: true }],
-      },
+      // Montant payé, en chiffres et en lettres, dans un seul cadre.
       {
         type: "encadre",
-        titre: "Somme arrêtée à",
-        texte: `${majusculeInitiale(montantEnLettres(d.montant))}.`,
+        titre: `Montant payé : ${formaterMontantDT(d.montant)}`,
+        texte: `En lettres : ${majusculeInitiale(montantEnLettres(d.montant))}.`,
       },
       { type: "espace", hauteur: 10 },
       {
         type: "signatures",
-        cases: [
-          { role: "Le cotisant", nom: d.membre },
-          { role: "Le Trésorier", nom: d.emetteur },
-        ],
+        // Seul le Trésorier signe, avec le cachet de l'association.
+        cases: [{ role: "Le Trésorier", nom: d.emetteur }],
       },
     ],
   };

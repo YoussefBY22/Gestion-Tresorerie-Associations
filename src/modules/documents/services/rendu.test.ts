@@ -148,14 +148,12 @@ describe("gabarit du reçu de cotisation", () => {
 
   it("affiche le montant en chiffres et en toutes lettres", () => {
     const s = construireRecuCotisation(donnees);
-    const total = s.blocs.find((b) => b.type === "total");
-    expect(total).toMatchObject({
-      items: [{ valeur: "30,000 DT", fort: true }],
-    });
+    // Un seul cadre « Montant payé » : en chiffres dans le titre, en lettres dessous.
     const encadre = s.blocs.find((b) => b.type === "encadre");
-    expect(encadre && "texte" in encadre && encadre.texte).toBe(
-      "Trente dinars."
-    );
+    expect(encadre).toMatchObject({ titre: "Montant payé : 30,000 DT", texte: "En lettres : Trente dinars." });
+    // Seul le Trésorier signe.
+    const signatures = s.blocs.find((b) => b.type === "signatures");
+    expect(signatures && "cases" in signatures && signatures.cases.map((c) => c.role)).toEqual(["Le Trésorier"]);
   });
 
   it("omet les champs optionnels non renseignés", () => {

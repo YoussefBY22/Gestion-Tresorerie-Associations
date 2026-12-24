@@ -64,7 +64,7 @@ describe("construireRecuEncaissement", () => {
       (b) => b.type === "encadre"
     );
     expect(encadre && "texte" in encadre && encadre.texte).toBe(
-      "Cinq cents dinars."
+      "En lettres : Cinq cents dinars."
     );
   });
 
