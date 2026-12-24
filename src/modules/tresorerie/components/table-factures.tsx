@@ -94,6 +94,7 @@ export function TableFactures({
   modesPaiement,
   peutEcrire,
   recherche,
+  filtresInitiaux,
 }: {
   factures: FactureLigne[];
   /** Avoirs et reste créditable, par identifiant de facture. */
@@ -101,6 +102,7 @@ export function TableFactures({
   modesPaiement: readonly string[];
   peutEcrire: boolean;
   recherche?: string;
+  filtresInitiaux?: Record<string, string>;
 }) {
   const [ouverte, setOuverte] = useState<{ cle: string; mode: Mode } | null>(null);
   const fermer = () => setOuverte(null);
@@ -173,7 +175,7 @@ export function TableFactures({
       libelle: "Statut",
       valeurTri: (f) => (f.statut === "PAYEE" ? 2 : f.statut === "ANNULEE" ? 3 : f.enRetard ? 0 : 1),
       valeurCsv: (f) =>
-        f.statut === "PAYEE" ? "Payée" : f.statut === "ANNULEE" ? "Annulée par avoir" : f.enRetard ? "En retard" : "À encaisser",
+        f.statut === "PAYEE" ? "Payée" : f.statut === "ANNULEE" ? "Annulée par avoir" : f.enRetard ? "Paiement en retard" : "À encaisser",
       // Une facture émise est l'état normal : il ne s'affiche pas en couleur
       // d'alerte. Seul le retard en porte une.
       rendu: (f) =>
@@ -182,7 +184,7 @@ export function TableFactures({
         ) : f.statut === "ANNULEE" ? (
           <Badge variant="muted">Annulée par avoir</Badge>
         ) : f.enRetard ? (
-          <Badge variant="danger">En retard</Badge>
+          <Badge variant="danger" title="Échéance dépassée : le client n'a pas encore payé">Paiement en retard</Badge>
         ) : (
           <Badge variant="muted">À encaisser</Badge>
         ),
@@ -196,7 +198,7 @@ export function TableFactures({
       libelle: "Statut",
       options: [
         { valeur: "EMISE", libelle: "À encaisser" },
-        { valeur: "RETARD", libelle: "En retard" },
+        { valeur: "RETARD", libelle: "Paiement en retard" },
         { valeur: "PAYEE", libelle: "Payée" },
       ],
       predicat: (f, v) => (v === "RETARD" ? f.enRetard : f.statut === v),
@@ -295,6 +297,8 @@ export function TableFactures({
   return (
     <DataTable
       rechercheInitiale={recherche}
+      filtresInitiaux={filtresInitiaux}
+      lienLigne={(f) => (f.documentId ? `/documents/${f.documentId}` : undefined)}
       lignes={factures}
       cleLigne={(f) => f.id}
       colonnes={colonnes}

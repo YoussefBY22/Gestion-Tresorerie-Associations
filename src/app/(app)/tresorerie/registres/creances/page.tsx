@@ -131,8 +131,10 @@ export default async function RegistreCreancesPage() {
               icon={<Landmark size={18} />}
               principale
             />
-            <StatCard label="Factures" value={lignes.length} />
-            <StatCard label="En retard" value={enRetard} alerte={enRetard > 0} />
+            <StatCard label="Factures" value={lignes.length} href="/tresorerie/registres/creances?etat="
+              />
+            <StatCard label="En retard" value={enRetard} alerte={enRetard > 0} href="/tresorerie/registres/creances?etat=retard"
+              />
           </div>
 
           {/*

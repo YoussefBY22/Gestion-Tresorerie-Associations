@@ -40,7 +40,7 @@ const SECTIONS_TRESORERIE: Section[] = [
   { code: "commandes", libelle: "Bons de commande", href: "/tresorerie/bons-commande", icone: "ClipboardList", section: "facturation", module: "tresorerie" },
 
   { code: "registres", libelle: "Registres", href: "/tresorerie/registres", icone: "BookOpen", section: "registres", module: "tresorerie" },
-  { code: "inventaire", libelle: "Inventaire", href: "/tresorerie/inventaire", icone: "Package", section: "registres", module: "tresorerie" },
+  { code: "inventaire", libelle: "Inventaire physique", href: "/tresorerie/inventaire", icone: "Package", section: "registres", module: "tresorerie" },
 
   { code: "declarations", libelle: "Déclarations", href: "/tresorerie/declaration", icone: "FileSpreadsheet", section: "fiscalite", module: "tresorerie" },
   { code: "echeances", libelle: "Échéances", href: "/tresorerie/fiscalite", icone: "CalendarClock", section: "fiscalite", module: "tresorerie" },

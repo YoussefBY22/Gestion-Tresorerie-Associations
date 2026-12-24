@@ -82,6 +82,7 @@ export function TableauFlux({
   modesPaiement,
   peutEcrire,
   recherche,
+  filtresInitiaux,
 }: {
   flux: FluxVue[];
   categories: string[];
@@ -89,6 +90,7 @@ export function TableauFlux({
   modesPaiement: readonly string[];
   peutEcrire: boolean;
   recherche?: string;
+  filtresInitiaux?: Record<string, string>;
 }) {
   const [enEdition, setEnEdition] = useState<string | null>(null);
   const [pieceEnSaisie, setPieceEnSaisie] = useState<string | null>(null);
@@ -280,6 +282,8 @@ export function TableauFlux({
   return (
     <DataTable
       rechercheInitiale={recherche}
+      filtresInitiaux={filtresInitiaux}
+      surClicLigne={peutEcrire ? (f) => setEnEdition(f.id) : undefined}
       lignes={flux}
       cleLigne={(f) => f.id}
       colonnes={colonnes}

@@ -171,13 +171,15 @@ export default async function BonsCommandePage() {
           label="Bons ouverts"
           value={String(ouverts)}
           hint={`${bons.length} sur l'exercice`}
-        />
+        href="/tresorerie/bons-commande?statut=EMIS"
+              />
         <StatCard
           label="Livraisons en retard"
           value={String(enRetard)}
           hint={enRetard ? "Date attendue dépassée" : "Aucune"}
           alerte={enRetard > 0}
-        />
+        href="/tresorerie/bons-commande?statut=RETARD"
+              />
       </div>
 
       <TableauBonsCommande bons={bons} peutEcrire={peutEcrire} />

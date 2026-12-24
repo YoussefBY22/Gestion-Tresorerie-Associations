@@ -42,9 +42,9 @@ const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 export default async function FacturesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; statut?: string }>;
 }) {
-  const { q } = await searchParams;
+  const { q, statut: statutFiltre } = await searchParams;
   const session = await auth();
   if (!session?.user) redirect("/login");
   if (!can(session.user.roles, "tresorerie", "lire")) redirect("/");
@@ -216,6 +216,7 @@ export default async function FacturesPage({
       numero: f.numero,
       projet: f.projet?.nom ?? "—",
       montantHT: f.montantHT,
+      tauxTVA: f.tauxTVA,
       reste: Math.round(Math.max(0, f.montantHT - credite) * 1000) / 1000,
       avoirs,
     };
@@ -271,19 +272,22 @@ export default async function FacturesPage({
               value={dt(totalEnAttente)}
               hint={`${enAttente.length} facture${enAttente.length > 1 ? "s" : ""}`}
               principale
+              href="/tresorerie/factures?statut=EMISE"
             />
             <StatCard
-              label="En retard"
+              label="Paiements en retard"
               value={retards}
-              hint={retards ? "Échéance dépassée" : "Aucune"}
+              hint={retards ? "Le client n'a pas payé à l'échéance" : "Aucun"}
               alerte={retards > 0}
+              href="/tresorerie/factures?statut=RETARD"
             />
-            <StatCard label="Encaissé" value={dt(totalEncaisse)} hint="TTC" />
-            <StatCard label="Factures émises" value={lignes.length} />
+            <StatCard label="Encaissé" value={dt(totalEncaisse)} hint="TTC" href="/tresorerie/factures?statut=PAYEE" />
+            <StatCard label="Factures émises" value={lignes.length} href="/tresorerie/factures?statut=" />
           </div>
 
           <TableFactures
             recherche={q}
+            filtresInitiaux={statutFiltre !== undefined ? { statut: statutFiltre } : undefined}
             factures={lignes}
             avoirs={avoirsParId}
             modesPaiement={MODES_PAIEMENT}

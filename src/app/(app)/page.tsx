@@ -343,7 +343,7 @@ export default async function VueEnsemblePage() {
       ? {
           libelle: enRetard.length > 1 ? "Factures en retard" : "Facture en retard",
           valeur: String(enRetard.length),
-          href: "/tresorerie/factures",
+          href: "/tresorerie/factures?statut=RETARD",
           grave: true,
         }
       : null,
@@ -351,7 +351,7 @@ export default async function VueEnsemblePage() {
       ? {
           libelle: d.sansPiece > 1 ? "Opérations sans pièce" : "Opération sans pièce",
           valeur: String(d.sansPiece),
-          href: "/tresorerie/flux",
+          href: "/tresorerie/flux?piece=manquante",
           grave: false,
         }
       : null,
@@ -526,7 +526,7 @@ export default async function VueEnsemblePage() {
                 ? `${dtArrondi(totalAEncaisser)} sur ${d.factures.length} facture${d.factures.length > 1 ? "s" : ""}`
                 : undefined
             }
-            lien={{ href: "/tresorerie/factures", libelle: "Tout voir" }}
+            lien={{ href: "/tresorerie/factures?statut=EMISE", libelle: "Tout voir" }}
           />
           {d.factures.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
@@ -535,10 +535,11 @@ export default async function VueEnsemblePage() {
           ) : (
             <ul className="-mx-2 space-y-px">
               {d.factures.slice(0, 5).map((f) => (
-                <li
-                  key={f.id}
-                  className="flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted"
-                >
+                <li key={f.id}>
+                  <Link
+                    href={`/tresorerie/factures?statut=&q=${encodeURIComponent(f.numero)}`}
+                    className="flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted"
+                  >
                   <span
                     aria-hidden
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-medium text-muted-foreground"
@@ -566,6 +567,7 @@ export default async function VueEnsemblePage() {
                         : DATE_COURTE.format(f.echeance)}
                     </p>
                   </div>
+                  </Link>
                 </li>
               ))}
             </ul>

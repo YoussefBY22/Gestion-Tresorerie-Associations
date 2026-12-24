@@ -31,9 +31,9 @@ const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 export default async function FluxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; piece?: string }>;
 }) {
-  const { q } = await searchParams;
+  const { q, piece } = await searchParams;
   const session = await auth();
   if (!session?.user) redirect("/login");
   if (!can(session.user.roles, "tresorerie", "lire")) redirect("/");
@@ -135,6 +135,7 @@ export default async function FluxPage({
           {peutEcrire ? <OperationsRecurrentes propositions={recurrentes} mois={aujourdhui.slice(0, 7)} /> : null}
           <TableauFlux
             recherche={q}
+            filtresInitiaux={piece !== undefined ? { piece } : undefined}
             flux={flux}
             categories={categories}
             typesFlux={TYPES_FLUX}

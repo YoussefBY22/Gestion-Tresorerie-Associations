@@ -72,10 +72,12 @@ export function ListeDons({
   lignes,
   options,
   peutEcrire,
+  filtresInitiaux,
 }: {
   lignes: LigneDon[];
   options: Options;
   peutEcrire: boolean;
+  filtresInitiaux?: Record<string, string>;
 }) {
   const [ouvert, setOuvert] = useState<Ouverture>(null);
 
@@ -176,6 +178,8 @@ export function ListeDons({
   return (
     <DataTable
       lignes={lignes}
+      filtresInitiaux={filtresInitiaux}
+      surClicLigne={peutEcrire ? (d) => setOuvert({ id: d.id, mode: "corriger" }) : undefined}
       cleLigne={(d) => d.id}
       colonnes={colonnes}
       rechercheTexte={(d) => `${d.donateur} ${d.cin} ${d.objet} ${d.descriptionNature}`}

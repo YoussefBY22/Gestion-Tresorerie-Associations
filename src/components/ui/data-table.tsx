@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { versCsv, telechargerCsv } from "@/lib/csv";
@@ -111,6 +111,7 @@ export function DataTable<T>({
   placeholderRecherche = "Rechercher",
   filtres = [],
   lienLigne,
+  surClicLigne,
   exportCsv,
   parPage = 25,
   titreVide = "Aucun élément",
@@ -124,6 +125,7 @@ export function DataTable<T>({
   resume,
   cleMemoire,
   triInitial,
+  filtresInitiaux,
 }: {
   lignes: T[];
   cleLigne: (ligne: T) => string;
@@ -133,6 +135,8 @@ export function DataTable<T>({
   filtres?: FiltreTable<T>[];
   /** La ligne entière mène à cette page. */
   lienLigne?: (ligne: T) => string | undefined;
+  /** Sans page dédiée : le clic sur la ligne ouvre sa saisie (correction…). */
+  surClicLigne?: (ligne: T) => void;
   exportCsv?: { nomFichier: string };
   parPage?: number;
   titreVide?: string;
@@ -157,17 +161,47 @@ export function DataTable<T>({
   actionsEnColonne?: boolean;
   /** Recherche pré-remplie (lien « voir l'opération » depuis la feuille de caisse). */
   rechercheInitiale?: string;
+  /**
+   * Filtres imposés par l'adresse (`?statut=RETARD`) : une carte ou une
+   * alerte qui mène ici arrive sur la liste déjà filtrée. Ils remplacent
+   * les filtres mémorisés.
+   */
+  filtresInitiaux?: Record<string, string>;
 }) {
   const router = useRouter();
   const [terme, setTerme] = useState(rechercheInitiale ?? "");
-  const [filtresLocaux, setFiltresLocaux] = useState<Record<string, string>>({});
+  /*
+   * Les filtres peuvent aussi venir de l'adresse : `?etat=retard` filtre la
+   * colonne « etat ». Seules les valeurs proposées par le filtre (ou une
+   * valeur vide, qui l'efface) sont prises : un paramètre de la page qui
+   * porterait le même nom pour autre chose n'y touche pas.
+   */
+  const adresse = useSearchParams();
+  const depuisAdresse: Record<string, string> = {};
+  for (const f of filtres) {
+    const v = adresse?.get(f.cle);
+    if (v === null || v === undefined) continue;
+    if (v === "" || f.options.some((o) => o.valeur === v)) depuisAdresse[f.cle] = v;
+  }
+  const effectifs = filtresInitiaux ?? (Object.keys(depuisAdresse).length ? depuisAdresse : undefined);
+  const imposes = effectifs ? JSON.stringify(effectifs) : "";
+  const [filtresLocaux, setFiltresLocaux] = useState<Record<string, string>>(() => (imposes ? (JSON.parse(imposes) as Record<string, string>) : {}));
+  // Une nouvelle adresse sur la même page (clic sur une autre carte) refiltre.
+  const [dernierImpose, setDernierImpose] = useState(imposes);
+  if (imposes !== dernierImpose) {
+    setDernierImpose(imposes);
+    if (imposes && !cleMemoire) setFiltresLocaux(JSON.parse(imposes) as Record<string, string>);
+  }
+  useEffect(() => {
+    if (imposes && cleMemoire) ecrireMemoire(cleMemoire, JSON.parse(imposes) as Record<string, string>);
+  }, [imposes, cleMemoire]);
   const [tri, setTri] = useState<{ cle: string; sens: 1 | -1 } | null>(triInitial ?? null);
   const [page, setPage] = useState(1);
 
   const memoireBrute = useSyncExternalStore(
     abonnerMemoire,
     () => lireMemoireBrute(cleMemoire),
-    () => ""
+    () => imposes
   );
   const valeursFiltres = useMemo<Record<string, string>>(() => {
     if (!cleMemoire) return filtresLocaux;
@@ -428,22 +462,24 @@ export function DataTable<T>({
                     );
                   }
                   const href = lienLigne?.(ligne);
+                  const cliquable = Boolean(href || surClicLigne);
                   return (
                     <tr
                       key={cle}
                       onClick={
-                        href
+                        cliquable
                           ? (e) => {
                               // Un clic sur un bouton ou un lien de la ligne
                               // garde son propre effet.
-                              if ((e.target as HTMLElement).closest("a,button,input,select,form")) return;
-                              router.push(href);
+                              if ((e.target as HTMLElement).closest("a,button,input,select,form,label")) return;
+                              if (href) router.push(href);
+                              else surClicLigne?.(ligne);
                             }
                           : undefined
                       }
                       className={cn(
                         "group h-10 border-b border-border/70 transition-colors duration-150 last:border-0 hover:bg-muted/50",
-                        href && "cursor-pointer"
+                        cliquable && "cursor-pointer"
                       )}
                     >
                       {colonnesVisibles.map((c, i) => (

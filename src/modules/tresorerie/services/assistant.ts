@@ -136,7 +136,7 @@ export const PAGES: { mots: RegExp; libelle: string; href: string }[] = [
   { mots: /\boperations?\b|\bflux\b|\btransactions?\b/, libelle: "Opérations", href: "/tresorerie/flux" },
   { mots: /\bcaisse\b|\bbanque\b/, libelle: "Caisse et banque", href: "/tresorerie/caisse" },
   { mots: /\bregistres?\b/, libelle: "Registres", href: "/tresorerie/registres" },
-  { mots: /\binventaire\b/, libelle: "Inventaire", href: "/tresorerie/inventaire" },
+  { mots: /\binventaire\b/, libelle: "Inventaire physique", href: "/tresorerie/inventaire" },
   { mots: /\bstatistiques?\b|\bstats\b/, libelle: "Statistiques", href: "/tresorerie/statistiques" },
   { mots: /\bveille\b/, libelle: "Veille juridique", href: "/tresorerie/veille" },
   { mots: /\bdocuments?\b/, libelle: "Documents", href: "/documents" },

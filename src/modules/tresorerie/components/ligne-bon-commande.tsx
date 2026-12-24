@@ -194,8 +194,11 @@ export function TableauBonsCommande({
           {
             cle: "statut",
             libelle: "Statut",
-            options: Object.entries(LIBELLE_STATUT).map(([valeur, libelle]) => ({ valeur, libelle })),
-            predicat: (b, v) => b.statut === v,
+            options: [
+              ...Object.entries(LIBELLE_STATUT).map(([valeur, libelle]) => ({ valeur, libelle })),
+              { valeur: "RETARD", libelle: "Livraison en retard" },
+            ],
+            predicat: (b, v) => (v === "RETARD" ? b.statut === "EMIS" && Boolean(b.enRetard) : b.statut === v),
           },
         ]}
         triInitial={{ cle: "numero", sens: -1 }}

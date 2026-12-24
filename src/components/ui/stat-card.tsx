@@ -1,5 +1,6 @@
 import * as React from "react";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import Link from "next/link";
+import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -35,6 +36,7 @@ export function StatCard({
   variation,
   principale = false,
   alerte = false,
+  href,
   className,
 }: {
   label: string;
@@ -47,12 +49,17 @@ export function StatCard({
   principale?: boolean;
   /** Quelque chose demande une action (retard, pièce manquante). */
   alerte?: boolean;
+  /** La carte entière mène à la liste qui détaille ce chiffre. */
+  href?: string;
   className?: string;
 }) {
+  const Racine = href ? Link : "div";
   return (
-    <div
+    <Racine
+      href={href as string}
       data-tour={principale ? "chiffre-cle" : undefined}
       className={cn(
+        href && "group transition-colors duration-150 hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         // `@container` : le chiffre se dimensionne sur la largeur de SA carte
         // (unités cqi), pas sur celle de l'écran — dans une grille de trois
         // sur un écran étroit, il rétrécit au lieu de déborder.
@@ -66,6 +73,9 @@ export function StatCard({
         <p className="line-clamp-2 text-[13px] leading-snug text-muted-foreground" title={label}>
           {label}
         </p>
+        {href && !icon ? (
+          <ChevronRight size={14} aria-hidden className="shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground" />
+        ) : null}
         {icon ? (
           <span
             aria-hidden
@@ -120,6 +130,6 @@ export function StatCard({
           ) : null}
         </div>
       ) : null}
-    </div>
+    </Racine>
   );
 }

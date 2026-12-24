@@ -42,7 +42,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Inventaire" };
+export const metadata = { title: "Inventaire physique" };
 
 const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
 
@@ -105,7 +105,7 @@ export default async function InventairePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inventaire"
+        title="Inventaire physique"
         aide="Biens de l'association, amortissement linéaire et fiches de sortie. Le stock se déduit des mouvements."
         actions={
           peutEcrire ? (
@@ -195,7 +195,8 @@ export default async function InventairePage() {
               label="Références"
               value={synthese.nbBiens}
               hint={`${synthese.nbReferencesEnRupture} en rupture`}
-              icon={<Boxes size={18} />}
+              icon={<Boxes size={18} href="/tresorerie/inventaire?stock=rupture"
+              />}
             />
             <StatCard
               label="Durées manquantes"

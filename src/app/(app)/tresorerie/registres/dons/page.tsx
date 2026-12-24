@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Gift } from "lucide-react";
+import { ChevronRight, Gift } from "lucide-react";
 import type { Types } from "mongoose";
 import { auth } from "@/auth";
 import { can } from "@/modules/core/rbac";
@@ -37,7 +38,12 @@ const df = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
  * du donateur doit figurer sur le reçu ; c'est ce que l'audit relevait
  * comme manquant.
  */
-export default async function RegistreDonsPage() {
+export default async function RegistreDonsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cin?: string }>;
+}) {
+  const { cin } = await searchParams;
   const session = await auth();
   if (!session?.user) redirect("/login");
   if (!can(session.user.roles, "tresorerie", "lire")) redirect("/");
@@ -163,18 +169,25 @@ export default async function RegistreDonsPage() {
       ) : (
         <div className="space-y-3">
           {sansCin > 0 ? (
-            <p
-              className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]"
+            <Link
+              href="/tresorerie/registres/dons?cin=manquante"
+              className="flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px] transition-colors hover:bg-warning/20"
               title="Le reçu d'un don en numéraire doit porter la CIN du donateur (décret-loi 2011-88)."
             >
-              {sansCin} don{sansCin > 1 ? "s" : ""} en numéraire sans CIN
-            </p>
+              <span>
+                {sansCin} don{sansCin > 1 ? "s" : ""} en numéraire sans CIN
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-medium">
+                Compléter <ChevronRight size={14} aria-hidden />
+              </span>
+            </Link>
           ) : null}
           {lignes.length === 0 ? (
             <EmptyState icon={<Gift size={28} />} title="Aucun don enregistré" />
           ) : (
             <ListeDons
               lignes={lignes}
+              filtresInitiaux={cin !== undefined ? { cin } : undefined}
               peutEcrire={peutEcrire}
               options={{
                 natures: NATURES_DON,

@@ -459,6 +459,8 @@ export default async function CaissePage({
                   : "Toutes les pièces sont là"
               }
               icon={<AlertTriangle className="h-5 w-5" />}
+              alerte={sansJustificatif > 0}
+              href="/tresorerie/flux?piece=manquante"
             />
           </div>
 

@@ -144,21 +144,25 @@ export default async function RegistreCotisationsPage() {
               label="Encaissé"
               value={dt(totalPaye)}
               hint={`${lignes.length - enAttente} cotisation${lignes.length - enAttente > 1 ? "s" : ""}`}
-              icon={<Banknote size={18} />}
+              icon={<Banknote size={18} href="/tresorerie/registres/cotisations?statut=payee"
+              />}
               principale
             />
-            <StatCard label="Adhérents" value={lignes.length} />
+            <StatCard label="Adhérents" value={lignes.length} href="/tresorerie/registres/cotisations?statut=&identite=&recu="
+              />
             <StatCard
               label="En attente"
               value={enAttente}
               hint={enAttente ? "Paiement non reçu" : "Tous à jour"}
               alerte={enAttente > 0}
-            />
+            href="/tresorerie/registres/cotisations?statut=attente"
+              />
             <StatCard
               label="Identité à compléter"
               value={incompletes}
               hint={sansCin ? `dont ${sansCin} sans CIN` : "CIN toutes renseignées"}
-            />
+            href="/tresorerie/registres/cotisations?identite=incomplete"
+              />
           </div>
 
           {lignes.length === 0 ? (
